@@ -21,7 +21,8 @@ const store = {
   set(k, v) { try { localStorage.setItem('eifelring.' + k, JSON.stringify(v)); } catch { /* storage unavailable */ } }
 };
 
-const coarse = matchMedia('(pointer: coarse)').matches;
+const coarse = matchMedia('(pointer: coarse)').matches || (navigator.maxTouchPoints > 0 && matchMedia('(hover: none)').matches);
+if (coarse) document.body.classList.add('touchui');
 const QUALITY = {
   low: { pr: 0.75, shadow: 1024, csmFar: 260, trees: 3500, terrainSeg: 220, tex: 512 },
   medium: { pr: 1, shadow: 2048, csmFar: 450, trees: 7000, terrainSeg: 300, tex: 1024 },
@@ -31,7 +32,8 @@ const qName = store.get('quality', coarse ? 'low' : 'medium');
 const quality = QUALITY[qName] || QUALITY.medium;
 const settings = Object.assign({
   blur: true, ca: true, bloom: true, shake: true, dynFov: true, hud: true,
-  tc: true, abs: true, steer: true, autoGear: true, time: 15.5, timeFlow: false, volume: 0.7, cam: 0
+  tc: true, abs: true, steer: true, autoGear: true, time: 15.5, timeFlow: false, volume: 0.7, cam: 0,
+  steerMode: 'drag', steerSens: 1
 }, store.get('settings', {}));
 const saveSettings = () => store.set('settings', settings);
 
@@ -227,8 +229,30 @@ async function boot() {
   const volR = $('volR'); volR.value = settings.volume;
   volR.oninput = () => { settings.volume = parseFloat(volR.value); audio.setVolume(settings.volume); saveSettings(); };
 
+  // touch steering options
+  const touchEl = $('touch');
+  const steerSels = [...document.querySelectorAll('.steerSel')];
+  const applySteerMode = () => {
+    touchEl.classList.toggle('buttons', settings.steerMode === 'buttons');
+    touchEl.querySelector('.steerhint').textContent = settings.steerMode === 'tilt' ? '左右傾斜手機轉向' : '左側按住並左右滑動轉向';
+    steerSels.forEach(el => el.value = settings.steerMode);
+  };
+  steerSels.forEach(el => el.onchange = () => {
+    settings.steerMode = el.value; saveSettings(); applySteerMode();
+    if (el.value === 'tilt') input.enableTilt().then(ok => { if (!ok) { settings.steerMode = 'drag'; saveSettings(); applySteerMode(); } });
+  });
+  applySteerMode();
+  const sensR = $('sensR'); sensR.value = settings.steerSens;
+  sensR.oninput = () => { settings.steerSens = parseFloat(sensR.value); saveSettings(); };
+  input.bindTouch(touchEl, { mode: () => settings.steerMode, sens: () => settings.steerSens });
+  $('tDrs').onclick = () => { input.touch.drs = !input.touch.drs; };
+
   let paused = false;
-  function openMenu() { if (race.phase === 'intro') return; paused = !paused; menuEl.classList.toggle('on', paused); if (paused) showTime(); }
+  function openMenu() {
+    if (race.phase === 'intro') return;
+    paused = !paused; menuEl.classList.toggle('on', paused); if (paused) showTime();
+    input.resetTouch();
+  }
   $('resume').onclick = () => { paused = false; menuEl.classList.remove('on'); };
   $('restart').onclick = () => { paused = false; menuEl.classList.remove('on'); startLights(); };
   $('go').onclick = () => {
@@ -236,12 +260,20 @@ async function boot() {
     startEl.classList.remove('on');
     hud.el.classList.toggle('on', settings.hud);
     setCam(settings.cam || 0);
-    if (coarse) { $('touch').classList.add('on'); $('touchbtns').classList.add('on'); }
+    if (coarse) {
+      touchEl.classList.add('on'); $('touchbtns').classList.add('on'); document.body.classList.add('playing');
+      if (settings.steerMode === 'tilt') input.enableTilt();
+      // landscape fullscreen where the browser allows it
+      const de = document.documentElement;
+      if (de.requestFullscreen && !document.fullscreenElement) {
+        de.requestFullscreen({ navigationUI: 'hide' }).then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => {})).catch(() => {});
+      }
+    }
     startLights();
   };
   $('tCam').onclick = () => setCam((rig.mode + 1) % CAM_MODES.length);
   $('tMenu').onclick = () => openMenu();
-  input.bindTouch($('touch'));
+  $('tReset').onclick = () => input.emit('reset');
   input.on('up', () => { if (!veh.assist.autoGear || veh.gear < 1) veh.shiftUp(); else veh.shiftUp(); });
   input.on('down', () => veh.shiftDown());
   input.on('camera', () => setCam((rig.mode + 1) % CAM_MODES.length));
@@ -262,8 +294,10 @@ async function boot() {
   const clock = new THREE.Clock();
   let acc = 0, introT = 0;
   const STEP = 1 / 240;
+  const tDrs = $('tDrs');
   function loop() {
     requestAnimationFrame(loop);
+    if (coarse) tDrs.classList.toggle('on', !!input.touch.drs);
     const dt = Math.min(0.05, clock.getDelta());
     const inp = input.update(dt);
     if (!paused) {

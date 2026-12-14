@@ -89,15 +89,67 @@ button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid 
 input[type=range]{width:100%;accent-color:var(--accent);height:28px}
 .note{font-size:13px;color:var(--dim)}
 /* touch */
-#touch{position:fixed;inset:auto 0 0 0;height:46%;display:none;pointer-events:none}
+#touch{position:fixed;left:0;right:0;bottom:0;top:22%;display:none;touch-action:none;-webkit-touch-callout:none}
 #touch.on{display:block}
-#touch div{position:absolute;bottom:20px;width:88px;height:88px;border-radius:50%;background:rgba(255,255,255,.12);border:2px solid rgba(255,255,255,.25);pointer-events:auto;display:grid;place-items:center;font:900 15px "Titillium Web";touch-action:none}
-#touch div.on{background:rgba(34,211,197,.45)}
-#touch [data-touch=left]{left:16px}#touch [data-touch=right]{left:116px}
-#touch [data-touch=brake]{right:116px;border-radius:12px;height:110px}#touch [data-touch=gas]{right:16px;border-radius:12px;height:130px}
-#touchbtns{position:fixed;top:12px;left:50%;transform:translateX(-50%);display:none;gap:8px;pointer-events:auto}
+.pad{position:absolute;bottom:max(14px,env(safe-area-inset-bottom));display:grid;place-items:center;border-radius:16px;background:rgba(255,255,255,.1);border:2px solid rgba(255,255,255,.28);font:900 17px/1 "Titillium Web",sans-serif;color:rgba(255,255,255,.85);pointer-events:none;transition:background .06s,transform .06s}
+.pad.on{transform:scale(.96)}
+.pad[data-pad=gas]{right:max(14px,env(safe-area-inset-right));width:min(18vw,130px);height:min(62%,230px);border-color:rgba(54,226,126,.55)}
+.pad[data-pad=gas].on{background:rgba(54,226,126,.45)}
+.pad[data-pad=brake]{right:calc(max(14px,env(safe-area-inset-right)) + min(18vw,130px) + 12px);width:min(20vw,150px);height:min(52%,190px);border-color:rgba(255,59,59,.6)}
+.pad[data-pad=brake].on{background:rgba(255,59,59,.5)}
+.pad[data-pad=left],.pad[data-pad=right]{width:min(17vw,120px);height:min(17vw,120px);border-radius:50%;font-size:26px;display:none}
+.pad[data-pad=left]{left:max(14px,env(safe-area-inset-left))}.pad[data-pad=right]{left:calc(max(14px,env(safe-area-inset-left)) + min(17vw,120px) + 14px)}
+.pad[data-pad=left].on,.pad[data-pad=right].on{background:rgba(34,211,197,.45)}
+#touch.buttons .pad[data-pad=left],#touch.buttons .pad[data-pad=right]{display:grid}
+.steerhint{position:absolute;left:max(18px,env(safe-area-inset-left));bottom:max(18px,env(safe-area-inset-bottom));font:700 13px/1.3 "Titillium Web";color:rgba(255,255,255,.55);pointer-events:none;max-width:38vw}
+#touch.buttons .steerhint{display:none}
+.stickbase,.stickknob{position:fixed;left:0;top:0;pointer-events:none;opacity:0;transition:opacity .1s;border-radius:50%}
+.stickbase{width:200px;height:34px;margin:-17px 0 0 -100px;border-radius:17px;background:rgba(255,255,255,.1);border:2px solid rgba(255,255,255,.3)}
+.stickknob{width:54px;height:54px;margin:-27px 0 0 -27px;background:rgba(34,211,197,.6);border:2px solid #fff}
+#tDrs{position:absolute;right:max(14px,env(safe-area-inset-right));bottom:calc(max(14px,env(safe-area-inset-bottom)) + min(62%,230px) + 10px);width:min(18vw,130px);min-height:40px;padding:4px;font-size:14px}
+#tDrs.on{background:var(--gas);color:#032010}
+#touchbtns{position:fixed;top:max(8px,env(safe-area-inset-top));right:max(8px,env(safe-area-inset-right));display:none;gap:6px;pointer-events:auto}
 #touchbtns.on{display:flex}
-@media (max-width:760px){#mapwrap{display:none}#tele{display:none}#dash{bottom:150px;gap:10px;padding:8px 12px}#speed{font-size:40px;min-width:90px}#gear{font-size:48px;width:48px}#timing{transform:scale(.85);transform-origin:top left}}
+#touchbtns button{min-height:40px;padding:4px 12px;font-size:14px;background:rgba(9,12,16,.55)}
+#rotate{position:fixed;left:50%;top:40%;transform:translate(-50%,-50%);padding:10px 16px;font-weight:700;display:none;text-align:center;pointer-events:none;z-index:5}
+/* phone / tablet layout */
+body.touchui #tele,body.touchui #fps,body.touchui #mapwrap{display:none}
+body.touchui #timing{top:max(8px,env(safe-area-inset-top));left:max(8px,env(safe-area-inset-left));min-width:0;padding:6px 10px}
+body.touchui #timing .row.more,body.touchui #sectors{display:none}
+body.touchui #laptime{font-size:22px}
+body.touchui #lapnum{font-size:11px}
+body.touchui #timing .row{font-size:12px}
+body.touchui #dash{top:max(8px,env(safe-area-inset-top));bottom:auto;padding:5px 12px 6px;gap:10px}
+body.touchui #rpmbar i{height:4px}
+body.touchui #speed{font-size:30px;min-width:66px}
+body.touchui #speed small{font-size:10px}
+body.touchui #gear{font-size:34px;width:34px}
+body.touchui #aids{grid-auto-flow:column;gap:3px;font-size:10px}
+body.touchui #aids span{padding:2px 4px}
+body.touchui #lights{top:84px;padding:6px 10px;gap:7px}
+body.touchui #lights i{width:24px;height:24px}
+body.touchui #msg{top:34%;font-size:28px}
+body.touchui #msg small{font-size:14px}
+body.touchui #camname{top:84px;bottom:auto;font-size:14px;padding:4px 10px}
+body.touchui #warn{top:84px;font-size:13px}
+body.touchui .keys{display:none}
+body.touchui .touchhelp{display:grid}
+.touchhelp{display:none;grid-template-columns:1fr 1fr;max-width:460px;gap:4px 16px;margin:0 0 14px;font-size:14px;color:var(--dim)}
+.touchhelp b{color:var(--ink)}
+.steerpick{display:none}
+body.touchui .steerpick{display:block}
+.overlay{overflow:auto}
+@media (max-height:520px){
+  .overlay{align-items:flex-start;padding:14px 20px}
+  h1{font-size:40px}
+  .sub{font-size:14px;margin:6px 0 10px}
+  .note{display:none}
+  button.go{font-size:18px;padding:8px 26px}
+  #menu .card{max-height:calc(100dvh - 28px);padding:12px 16px}
+  #menu h2{font-size:24px;margin-bottom:6px}
+  #menu h3{margin:10px 0 6px}
+}
+@media (orientation:portrait){body.touchui.playing #rotate{display:block}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 <script type="importmap">
@@ -113,7 +165,7 @@ input[type=range]{width:100%;accent-color:var(--accent);height:28px}
     <div id="laptime">0:00.000</div>
     <div id="sectors"><i></i><i></i><i></i></div>
     <div class="row">差距 <b id="delta">—</b></div>
-    <div class="row">上一圈 <b id="last">—</b></div>
+    <div class="row more">上一圈 <b id="last">—</b></div>
     <div class="row">最佳圈 <b id="best">—</b></div>
   </div>
   <div id="mapwrap" class="panel"><canvas id="map" width="400" height="360"></canvas></div>
@@ -137,10 +189,14 @@ input[type=range]{width:100%;accent-color:var(--accent);height:28px}
 </div>
 
 <div id="touch">
-  <div data-touch="left">◀</div><div data-touch="right">▶</div>
-  <div data-touch="brake">煞車</div><div data-touch="gas">油門</div>
+  <div class="steerhint">左側按住並左右滑動轉向</div>
+  <div class="pad" data-pad="left">◀</div><div class="pad" data-pad="right">▶</div>
+  <div class="pad" data-pad="brake">煞車</div><div class="pad" data-pad="gas">油門</div>
+  <button id="tDrs">DRS</button>
+  <div class="stickbase"></div><div class="stickknob"></div>
 </div>
-<div id="touchbtns"><button id="tCam">視角</button><button id="tMenu">選單</button></div>
+<div id="touchbtns"><button id="tCam">視角</button><button id="tReset">重置</button><button id="tMenu">選單</button></div>
+<div id="rotate" class="panel">請將手機橫向持握<br><small style="color:var(--dim)">橫向畫面更容易操作</small></div>
 
 <div class="overlay" id="start">
   <div class="card">
@@ -151,6 +207,15 @@ input[type=range]{width:100%;accent-color:var(--accent);height:28px}
       <div><b>A D / ← →</b> 轉向</div><div><b>E / Q</b> 升檔 / 降檔</div>
       <div><b>F / 空白</b> DRS</div><div><b>C / 1–5</b> 切換視角</div>
       <div><b>R</b> 回到賽道</div><div><b>Esc</b> 設定選單</div>
+    </div>
+    <div class="touchhelp">
+      <div><b>右側綠色</b> 油門</div><div><b>右側紅色</b> 煞車（可滑動切換）</div>
+      <div><b>左側</b> 轉向</div><div><b>右上角</b> 視角 / 重置 / 選單</div>
+    </div>
+    <div class="steerpick" style="margin:0 0 12px">
+      <select class="steerSel" aria-label="轉向方式">
+        <option value="drag">轉向：左側滑動</option><option value="buttons">轉向：左右按鈕</option><option value="tilt">轉向：重力感應（傾斜手機）</option>
+      </select>
     </div>
     <div class="row2">
       <button class="go" id="go">開始駕駛</button>
@@ -170,6 +235,16 @@ input[type=range]{width:100%;accent-color:var(--accent);height:28px}
     <h3>時間（動態陽光）<span id="timeLbl"></span></h3>
     <input type="range" id="timeR" min="5.5" max="21" step="0.05" aria-label="時間">
     <div class="opts"><label><input type="checkbox" id="timeFlow">時間流動（60 倍速）</label></div>
+    <div class="steerpick">
+      <h3>觸控轉向</h3>
+      <div class="row2">
+        <select class="steerSel" aria-label="轉向方式">
+          <option value="drag">左側滑動</option><option value="buttons">左右按鈕</option><option value="tilt">重力感應</option>
+        </select>
+      </div>
+      <h3>轉向靈敏度</h3>
+      <input type="range" id="sensR" min="0.5" max="1.8" step="0.05" aria-label="轉向靈敏度">
+    </div>
     <h3>駕駛輔助</h3>
     <div class="opts">
       <label><input type="checkbox" id="oTC">循跡控制 TC</label>
