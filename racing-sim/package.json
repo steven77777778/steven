@@ -1,0 +1,19 @@
+{
+  "name": "eifel-gp-sim",
+  "private": true,
+  "version": "1.0.0",
+  "description": "寫實開輪方程式賽車模擬器（Three.js + Vite）",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test:physics": "node tools/physics-test.mjs"
+  },
+  "dependencies": {
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "vite": "^8.4.3"
+  }
+}
