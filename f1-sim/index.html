@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Eifelring GP — F1 模擬器</title>
+<meta name="claude:search" content="A browser-based 3D Formula-style racing simulator on an original circuit inspired by the Nürburgring GP layout, with elevation changes, red-and-white kerbs, braking marker boards, Armco barriers and surrounding forest. You drive an open-wheel car with downforce, tyre grip limits, understeer and oversteer, using T-cam, cockpit or chase cameras. Realistic PBR lighting with a moving sun, real-time shadows, sky, bloom, speed blur and camera shake, in the style of a sim racing game.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Titillium+Web:ital,wght@0,400;0,600;0,700;0,900;1,700;1,900&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#f4f6f8;--dim:#a8b0ba;--panel:rgba(9,12,16,.62);--line:rgba(255,255,255,.12);--accent:#22d3c5;--hot:#ff4f1f;--gas:#36e27e;--brk:#ff3b3b;--best:#b45cff;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#0b0f14;color:var(--ink);font:16px/1.4 "Titillium Web",system-ui,sans-serif;-webkit-user-select:none;user-select:none;touch-action:none}
+canvas#gl{position:fixed;inset:0;width:100%;height:100%;display:block}
+.hud{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .4s}
+.hud.on{opacity:1}
+.panel{background:var(--panel);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid var(--line);border-radius:6px}
+/* lap timing */
+#timing{position:absolute;top:14px;left:14px;padding:10px 14px;min-width:210px}
+#timing .row{display:flex;justify-content:space-between;gap:16px;font-size:14px;color:var(--dim)}
+#timing .row b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+#lapnum{font-size:13px;color:var(--dim)}
+#laptime{font:italic 900 32px/1.1 "Titillium Web",sans-serif;font-variant-numeric:tabular-nums;letter-spacing:.5px}
+#laptime.invalid{color:#ff8a65}
+#delta{font-weight:700;font-variant-numeric:tabular-nums}
+#sectors{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:6px 0}
+#sectors i{height:5px;border-radius:2px;background:rgba(255,255,255,.15)}
+#sectors i.g{background:var(--gas)}#sectors i.p{background:var(--best)}#sectors i.y{background:#ffd23f}
+/* minimap */
+#mapwrap{position:absolute;top:14px;right:14px;padding:8px}
+#map{width:200px;height:180px;display:block}
+/* dash */
+#dash{position:absolute;bottom:18px;left:50%;transform:translateX(-50%);padding:10px 18px 12px;display:grid;grid-template-columns:auto auto auto;align-items:center;gap:18px}
+#rpmbar{grid-column:1/-1;display:grid;grid-template-columns:repeat(15,1fr);gap:3px}
+#rpmbar i{height:8px;border-radius:2px;background:rgba(255,255,255,.12)}
+#speed{font:italic 900 54px/1 "Titillium Web",sans-serif;font-variant-numeric:tabular-nums;text-align:right;min-width:120px}
+#speed small{display:block;font:600 12px/1 "Titillium Web";color:var(--dim);font-style:normal;text-align:right}
+#gear{font:italic 900 64px/1 "Titillium Web",sans-serif;width:64px;text-align:center;color:var(--accent)}
+#aids{display:grid;gap:4px;font:700 12px/1 "Titillium Web"}
+#aids span{padding:3px 6px;border-radius:3px;background:rgba(255,255,255,.08);color:var(--dim);text-align:center}
+#aids span.on{background:var(--accent);color:#04201e}
+#aids span.drs.on{background:var(--gas);color:#032010}
+/* telemetry */
+#tele{position:absolute;bottom:18px;left:14px;padding:10px 12px;display:grid;grid-template-columns:auto auto auto;gap:14px;align-items:end}
+.bars{display:flex;gap:6px;height:96px;align-items:flex-end}
+.bars div{width:12px;height:100%;background:rgba(255,255,255,.1);border-radius:2px;position:relative;overflow:hidden}
+.bars div i{position:absolute;left:0;right:0;bottom:0;height:0}
+#bT i{background:var(--gas)}#bB i{background:var(--brk)}
+#steerbar{grid-column:1/-1;height:6px;background:rgba(255,255,255,.1);border-radius:3px;position:relative}
+#steerbar i{position:absolute;top:0;bottom:0;width:4px;left:calc(50% - 2px);background:var(--ink);border-radius:2px}
+#gmeter{width:96px;height:96px}
+#tyres{display:grid;grid-template-columns:20px 20px;gap:6px 22px;padding:4px 0;position:relative}
+#tyres i{width:20px;height:34px;border-radius:4px;background:#3a3f46;border:1px solid rgba(255,255,255,.2)}
+#balance{font:800 12px/1 "Titillium Web";text-align:center;height:14px;letter-spacing:.3px}
+.lbl{font-size:11px;color:var(--dim);text-align:center}
+/* messages */
+#msg{position:absolute;top:22%;left:50%;transform:translateX(-50%);text-align:center;font:italic 900 40px/1.1 "Titillium Web";text-shadow:0 2px 20px rgba(0,0,0,.6);opacity:0;transition:opacity .3s}
+#msg small{display:block;font:600 18px/1.3 "Titillium Web";font-style:normal;color:var(--dim)}
+#lights{position:absolute;top:70px;left:50%;transform:translateX(-50%);display:flex;gap:10px;padding:10px 14px;opacity:0;transition:opacity .3s}
+#lights i{width:34px;height:34px;border-radius:50%;background:#2a0c0c;border:3px solid #111}
+#lights i.on{background:#ff2020;box-shadow:0 0 18px #ff2020}
+#camname{position:absolute;bottom:150px;left:50%;transform:translateX(-50%);padding:6px 14px;font-weight:700;opacity:0;transition:opacity .3s}
+#fps{position:absolute;bottom:4px;right:8px;font-size:11px;color:var(--dim)}
+#warn{position:absolute;top:120px;left:50%;transform:translateX(-50%);padding:6px 14px;background:rgba(255,120,40,.85);color:#1a0a00;font-weight:800;border-radius:4px;opacity:0;transition:opacity .3s}
+/* overlays */
+.overlay{position:fixed;inset:0;display:none;align-items:flex-end;justify-content:flex-start;padding:clamp(16px,4vw,56px);background:linear-gradient(90deg,rgba(5,8,12,.85) 0%,rgba(5,8,12,.45) 45%,rgba(5,8,12,0) 75%);pointer-events:auto}
+.overlay.on{display:flex}
+.card{max-width:560px;width:100%}
+h1{font:italic 900 clamp(40px,7vw,76px)/.95 "Titillium Web",sans-serif;margin:0;letter-spacing:-1px}
+h1 span{color:var(--accent)}
+.sub{font-size:18px;color:var(--dim);margin:10px 0 18px;max-width:52ch}
+.keys{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px 16px;margin:0 0 20px;font-size:14px;color:var(--dim)}
+.keys b{color:var(--ink);display:inline-block;min-width:56px;font-weight:700}
+button,select{font:700 16px "Titillium Web",sans-serif;color:var(--ink);background:rgba(255,255,255,.08);border:1px solid var(--line);border-radius:5px;min-height:44px;padding:8px 16px;cursor:pointer}
+button.go{background:var(--accent);color:#03201d;border:0;font-size:20px;padding:12px 34px;font-style:italic;font-weight:900}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.row2{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+#loading{position:fixed;inset:0;display:grid;place-items:center;background:#0b0f14;z-index:10;transition:opacity .6s}
+#loading div{width:min(360px,80vw)}
+#loading p{margin:0 0 8px;color:var(--dim)}
+#loading .bar{height:4px;background:rgba(255,255,255,.1);border-radius:2px;overflow:hidden}
+#loading .bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
+#menu .card{max-height:calc(100vh - 40px);overflow:auto;padding:18px 20px}
+#menu h2{font:italic 900 32px/1 "Titillium Web";margin:0 0 12px}
+#menu h3{font:700 13px/1 "Titillium Web";color:var(--dim);margin:16px 0 8px}
+.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.opts label{display:flex;align-items:center;gap:8px;min-height:36px;font-size:15px;cursor:pointer}
+.opts input[type=checkbox]{width:20px;height:20px;accent-color:var(--accent)}
+input[type=range]{width:100%;accent-color:var(--accent);height:28px}
+.note{font-size:13px;color:var(--dim)}
+/* touch */
+#touch{position:fixed;inset:auto 0 0 0;height:46%;display:none;pointer-events:none}
+#touch.on{display:block}
+#touch div{position:absolute;bottom:20px;width:88px;height:88px;border-radius:50%;background:rgba(255,255,255,.12);border:2px solid rgba(255,255,255,.25);pointer-events:auto;display:grid;place-items:center;font:900 15px "Titillium Web";touch-action:none}
+#touch div.on{background:rgba(34,211,197,.45)}
+#touch [data-touch=left]{left:16px}#touch [data-touch=right]{left:116px}
+#touch [data-touch=brake]{right:116px;border-radius:12px;height:110px}#touch [data-touch=gas]{right:16px;border-radius:12px;height:130px}
+#touchbtns{position:fixed;top:12px;left:50%;transform:translateX(-50%);display:none;gap:8px;pointer-events:auto}
+#touchbtns.on{display:flex}
+@media (max-width:760px){#mapwrap{display:none}#tele{display:none}#dash{bottom:150px;gap:10px;padding:8px 12px}#speed{font-size:40px;min-width:90px}#gear{font-size:48px;width:48px}#timing{transform:scale(.85);transform-origin:top left}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<script type="importmap">
+{ "imports": { "three": "./lib/three/build/three.module.min.js", "three/addons/": "./lib/three/examples/jsm/" } }
+</script>
+</head>
+<body>
+<canvas id="gl"></canvas>
+
+<div class="hud" id="hud">
+  <div id="timing" class="panel">
+    <div id="lapnum">第 0 圈 · 暖胎圈</div>
+    <div id="laptime">0:00.000</div>
+    <div id="sectors"><i></i><i></i><i></i></div>
+    <div class="row">差距 <b id="delta">—</b></div>
+    <div class="row">上一圈 <b id="last">—</b></div>
+    <div class="row">最佳圈 <b id="best">—</b></div>
+  </div>
+  <div id="mapwrap" class="panel"><canvas id="map" width="400" height="360"></canvas></div>
+  <div id="lights" class="panel"><i></i><i></i><i></i><i></i><i></i></div>
+  <div id="warn">超出賽道界限 · 本圈不計</div>
+  <div id="msg"></div>
+  <div id="camname" class="panel"></div>
+  <div id="tele" class="panel">
+    <div><div class="bars"><div id="bT"><i></i></div><div id="bB"><i></i></div></div><div class="lbl">油門 / 煞車</div></div>
+    <div><canvas id="gmeter" width="192" height="192"></canvas><div class="lbl" id="gval">0.0 G</div></div>
+    <div><div id="tyres"><i></i><i></i><i></i><i></i></div><div id="balance"></div><div class="lbl">輪胎抓地使用率</div></div>
+    <div id="steerbar"><i></i></div>
+  </div>
+  <div id="dash" class="panel">
+    <div id="rpmbar"></div>
+    <div id="speed">0<small>km/h</small></div>
+    <div id="gear">N</div>
+    <div id="aids"><span id="aTC">TC</span><span id="aABS">ABS</span><span id="aDRS" class="drs">DRS</span></div>
+  </div>
+  <div id="fps"></div>
+</div>
+
+<div id="touch">
+  <div data-touch="left">◀</div><div data-touch="right">▶</div>
+  <div data-touch="brake">煞車</div><div data-touch="gas">油門</div>
+</div>
+<div id="touchbtns"><button id="tCam">視角</button><button id="tMenu">選單</button></div>
+
+<div class="overlay" id="start">
+  <div class="card">
+    <h1>EIFELRING <span>GP</span></h1>
+    <p class="sub">以紐柏林 GP 賽道為藍本的 F1 模擬器：約 5.1 公里、15 個彎、近 60 公尺落差。注意下壓力隨速度上升，入彎前看煞車距離牌，出彎小心油門造成轉向過度。</p>
+    <div class="keys">
+      <div><b>W / ↑</b> 油門</div><div><b>S / ↓</b> 煞車</div>
+      <div><b>A D / ← →</b> 轉向</div><div><b>E / Q</b> 升檔 / 降檔</div>
+      <div><b>F / 空白</b> DRS</div><div><b>C / 1–5</b> 切換視角</div>
+      <div><b>R</b> 回到賽道</div><div><b>Esc</b> 設定選單</div>
+    </div>
+    <div class="row2">
+      <button class="go" id="go">開始駕駛</button>
+      <select id="qualitySel" aria-label="畫質">
+        <option value="low">畫質：低</option><option value="medium">畫質：中</option><option value="high">畫質：高</option>
+      </select>
+    </div>
+    <p class="note">支援手把（右扳機油門、左扳機煞車、左搖桿轉向）。首次載入會即時生成賽道與森林。</p>
+  </div>
+</div>
+
+<div class="overlay" id="menu">
+  <div class="card panel">
+    <h2>設定</h2>
+    <h3>視角</h3>
+    <div class="row2" id="camBtns"></div>
+    <h3>時間（動態陽光）<span id="timeLbl"></span></h3>
+    <input type="range" id="timeR" min="5.5" max="21" step="0.05" aria-label="時間">
+    <div class="opts"><label><input type="checkbox" id="timeFlow">時間流動（60 倍速）</label></div>
+    <h3>駕駛輔助</h3>
+    <div class="opts">
+      <label><input type="checkbox" id="oTC">循跡控制 TC</label>
+      <label><input type="checkbox" id="oABS">防鎖死 ABS</label>
+      <label><input type="checkbox" id="oSteer">轉向輔助</label>
+      <label><input type="checkbox" id="oGear">自動換檔</label>
+    </div>
+    <h3>畫面效果</h3>
+    <div class="opts">
+      <label><input type="checkbox" id="oBlur">高速動態模糊</label>
+      <label><input type="checkbox" id="oCA">色差</label>
+      <label><input type="checkbox" id="oBloom">光暈 Bloom</label>
+      <label><input type="checkbox" id="oShake">鏡頭震動</label>
+      <label><input type="checkbox" id="oFov">動態 FOV</label>
+      <label><input type="checkbox" id="oHud">顯示 HUD</label>
+    </div>
+    <h3>音量</h3>
+    <input type="range" id="volR" min="0" max="1" step="0.05" aria-label="音量">
+    <h3>畫質（重新載入）</h3>
+    <select id="qualitySel2" aria-label="畫質">
+      <option value="low">低</option><option value="medium">中</option><option value="high">高</option>
+    </select>
+    <div class="row2" style="margin-top:18px">
+      <button class="go" id="resume">繼續</button>
+      <button id="restart">重新起跑</button>
+    </div>
+  </div>
+</div>
+
+<div id="loading"><div><p id="loadTxt">載入引擎…</p><div class="bar"><i id="loadBar"></i></div></div></div>
+
+<script type="module" src="./js/main.js"></script>
+</body>
+</html>
