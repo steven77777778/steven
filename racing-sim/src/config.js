@@ -9,7 +9,7 @@ export const CONFIG = {
 	// 素材（全部從 /assets 載入；找不到才使用程序化備用並在 console 列出）
 	// -------------------------------------------------------------------------
 	assets: {
-		base: '/assets',
+		base: './assets', // 相對於頁面網址（部署在子路徑時也能找到素材）
 		car: 'car/car.glb',
 		carYawDeg: 0, // 若 car.glb 車頭朝 -Z，設為 180（glTF 慣例為 +Z 向前）
 		carTargetLength: 5.6, // 找不到輪胎節點時，以車長縮放（公尺）

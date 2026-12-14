@@ -123,7 +123,18 @@ export class Input {
 
 		// --- Gamepad ---
 		let pad = null;
-		const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+		// 在沙箱 iframe 中若權限政策禁止手把，getGamepads 會丟出例外 → 視為沒有手把
+		let pads = [];
+		try {
+
+			pads = ( navigator.getGamepads && navigator.getGamepads() ) || [];
+
+		} catch ( e ) {
+
+			pads = [];
+
+		}
+
 		for ( const p of pads ) {
 
 			if ( p && p.connected ) {
