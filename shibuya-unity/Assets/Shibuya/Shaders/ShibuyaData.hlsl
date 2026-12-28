@@ -1,0 +1,106 @@
+// What a surface of the city looks like. The rest of the shader is HDRP's own Lit, see Editor/ShibuyaShader.cs.
+// UV0: texture, V points down. UV3: texel of the palette. Kinds: surface, variant (articles in shops), sign, window, leaf.
+#define GetSurfaceAndBuiltinData LitSurfaceAndBuiltinData
+#include "Packages/com.unity.render-pipelines.high-definition/Runtime/Material/Lit/LitData.hlsl"
+#undef GetSurfaceAndBuiltinData
+
+float2 Flip(float2 uv) { return float2(uv.x, 1.0 - uv.y); }
+#ifdef SHADER_STAGE_RAY_TRACING
+#define TAKE(map, uv) SAMPLE_TEXTURE2D_LOD(map, sampler_BaseColorMap, Flip(uv), 0)
+#define TAKE_CELL(map, uv, dx, dy) TAKE(map, uv)
+#else
+#define TAKE(map, uv) SAMPLE_TEXTURE2D(map, sampler_BaseColorMap, Flip(uv))
+#define TAKE_CELL(map, uv, dx, dy) SAMPLE_TEXTURE2D_GRAD(map, sampler_BaseColorMap, Flip(uv), dx, dy)
+#endif
+#define TAKE_POINT(map, uv) SAMPLE_TEXTURE2D_LOD(map, s_point_clamp_sampler, Flip(uv), 0)
+
+float Hash(float2 p) { return frac(sin(dot(p, float2(12.9898, 78.233))) * 43758.5453); }
+float Noise(float2 p) { float2 i = floor(p), f = frac(p); f = f * f * (3.0 - 2.0 * f); return lerp(lerp(Hash(i), Hash(i + float2(1, 0)), f.x), lerp(Hash(i + float2(0, 1)), Hash(i + 1.0), f.x), f.y); }
+// number of the article: column of the dye strip in the mesh plus the value of the copy (Renderer.SetShaderUserValue)
+float ArticleNumber(float2 pal, float copy) { return fmod(floor(pal.x * 256.0) + copy, 256.0); }
+// one cell of a label sheet; count = 0: plain texture
+float2 ArticleCell(float2 uv, float number, float4 sheet, float columns, float count)
+{
+    if (count < 0.5) return uv;
+    float k = fmod(number, count); return sheet.xy + (float2(fmod(k, columns), floor(k / columns)) + clamp(uv, 0.004, 0.996)) * sheet.zw;
+}
+// rooms behind the windows: a ray into a box whose walls show one of 16 photographs. uv: one unit = one bay x one floor.
+// view: from the surface to the camera, x = +U, y = +V, z = out of the wall. Returns the place in the sheet; lit = 1 or nearly dark
+float2 WindowRoom(float2 uv, float3 view, out float blind, out float lit)
+{
+    float2 id = floor(uv), f = frac(uv), size = float2(2.4, 3.45); float depth = 4.2;
+    float3 h = frac(sin(float3(dot(id, float2(12.9898, 78.233)), dot(id, float2(39.346, 11.135)), dot(id, float2(73.156, 52.235)))) * 43758.5453);
+    float3 d = float3(-view.xy, max(view.z, 0.03)); float2 p = f * size, wall = lerp(p, size - p, step(0.0, d.xy)) / (abs(d.xy) + 0.0001);
+    float t = min(depth / d.z, min(wall.x, wall.y)), z = clamp(d.z * t, 0.0, depth), focal = depth * 0.82; float2 q = (p + d.xy * t) / size, c = float2(0.5, 0.46);
+    q = clamp(c + (q - c) * focal / (focal + z), 0.006, 0.994); float room = floor(h.x * 15.99);
+    blind = h.y > 0.55 && f.y < (h.y - 0.55) * 1.6 ? lerp(1.0, 0.72, step(0.5, frac(f.y * 46.0))) : 0.0; lit = h.z > 0.35 ? 1.0 : 0.12;
+    return (float2(fmod(room, 4.0), floor(room / 4.0)) + q) / 4.0;
+}
+
+void GetSurfaceAndBuiltinData(FragInputs input, float3 V, inout PositionInputs posInput, out SurfaceData surfaceData, out BuiltinData builtinData RAY_TRACING_OPTIONAL_PARAMETERS)
+{
+#if !defined(SHADER_STAGE_RAY_TRACING) && defined(LOD_FADE_CROSSFADE)
+    LODDitheringTransition(ComputeFadeMaskSeed(V, posInput.positionSS), unity_LODFade.x);
+#endif
+    ApplyDoubleSidedFlipOrMirror(input, GetDoubleSidedConstants());
+    float2 uv = input.texCoord0.xy, pal = input.texCoord3.xy; float3 N = normalize(input.tangentToWorld[2]), T = input.tangentToWorld[0], B = input.tangentToWorld[1];
+    float4 paint = TAKE_POINT(_Palette, pal); float3 paintOrm = TAKE_POINT(_PaletteOrm, pal).rgb, color = paint.rgb, glow = 0.0, n = float3(0.0, 0.0, 1.0); float rough = paintOrm.g, metal = paintOrm.b, ao = 1.0; float3 place = GetAbsolutePositionWS(input.positionRWS);
+    float nits = lerp(_ShibuyaGlow.x, _ShibuyaGlow.y, _ShibuyaNight);
+
+#if defined(_KIND_VARIANT)
+    float number = ArticleNumber(pal, float(unity_RendererUserValue & 255u)); float2 at = ArticleCell(uv, number, _ShibuyaSheet, _ShibuyaCells.x, _ShibuyaCells.y), scale = _ShibuyaCells.y < 0.5 ? 1.0 : _ShibuyaSheet.zw;
+    #ifdef SHADER_STAGE_RAY_TRACING
+    float2 dx = 0.0, dy = 0.0;
+    #else
+    float2 dx = ddx(uv) * scale, dy = ddy(uv) * scale;
+    #endif
+    float3 ink = TAKE_CELL(_BaseColorMap, at, dx, dy).rgb; color = ink * lerp(1.0, SAMPLE_TEXTURE2D_LOD(_Dyes, s_point_clamp_sampler, float2((number + 0.5) / 256.0, 0.5), 0).rgb, _ShibuyaCells.z); n = TAKE_CELL(_NormalMap, at, dx, dy).rgb * 2.0 - 1.0; rough = _ShibuyaRough.x; metal = 0.0; glow = ink * nits;
+#elif defined(_KIND_SIGN)
+    float3 ink = TAKE(_BaseColorMap, uv).rgb; color = ink * 0.45; rough = 0.35; metal = 0.0; glow = ink * nits;
+#elif defined(_KIND_WINDOW)
+    float blind, lit; float3 v = normalize(float3(dot(V, normalize(T)), dot(V, normalize(B)), max(dot(V, N), 0.03))); float2 at = WindowRoom(uv, v, blind, lit); float lod = clamp(log2(max(length(input.positionRWS) * 0.18, 1.0)), 0.0, 5.0);
+    float3 room = blind > 0.0 ? float3(0.42, 0.41, 0.38) * blind : SAMPLE_TEXTURE2D_LOD(_BaseColorMap, sampler_BaseColorMap, Flip(at), lod).rgb; color = room * 0.12; rough = 0.04; metal = 0.0; glow = room * lit * nits;
+#elif defined(_KIND_LEAF)
+    float across = abs(uv.x - 0.5); color = color * (0.82 + 0.3 * smoothstep(0.42, 0.0, across)) + 0.03 * smoothstep(0.03, 0.0, across);
+#else
+    float3 scan = TAKE(_BaseColorMap, uv).rgb, orm = TAKE(_MaskMap, uv).rgb; n = TAKE(_NormalMap, uv).rgb * 2.0 - 1.0; n.xy *= _ShibuyaRough.z; glow = (_ShibuyaCells.w > 0.5 ? paint.rgb * paint.a : scan) * nits;
+    color = min(paint.rgb * scan * _ShibuyaTint.rgb, 0.9); rough *= _ShibuyaRough.x + _ShibuyaRough.y * orm.g; metal = saturate(metal + orm.b); ao = orm.r;
+    if (_ShibuyaOutdoor.x > 0.0) // dirt that does not repeat with the texture: large patches, and splashes on the lowest half metre of walls
+    {
+        float2 q = abs(N.y) > 0.6 ? place.xz : float2(place.x + place.z, place.y * 0.6); float blotch = Noise(q * 0.37) * 0.6 + Noise(q * 1.9) * 0.4; color *= lerp(1.0, 0.74 + 0.42 * blotch, _ShibuyaOutdoor.x);
+        if (abs(N.y) < 0.6) color *= lerp(1.0, 0.7 + 0.3 * smoothstep(0.1, 0.75, place.y - 0.25 * blotch), _ShibuyaOutdoor.x);
+    }
+    if (_ShibuyaOutdoor.y * _ShibuyaWet > 0.0 && N.y > 0.8) // rain on the ground: darker, smoother, puddles in the low spots
+    {
+        float wet = _ShibuyaOutdoor.y * _ShibuyaWet, pool = smoothstep(0.52, 0.66, Noise(place.xz * 0.45) * 0.7 + Noise(place.xz * 2.3) * 0.3) * wet; color *= lerp(1.0, 0.55, wet); rough = lerp(lerp(rough, rough * 0.55, wet), 0.05, pool); n = lerp(n, float3(0.0, 0.0, 1.0), pool);
+    }
+#endif
+    n.z = max(n.z, 0.05); float3 world = SafeNormalize(n.x * T + n.y * B + n.z * input.tangentToWorld[2]);
+
+    ZERO_INITIALIZE(SurfaceData, surfaceData);
+    surfaceData.materialFeatures = MATERIALFEATUREFLAGS_LIT_STANDARD; surfaceData.baseColor = color; surfaceData.perceptualSmoothness = 1.0 - clamp(rough, 0.03, 1.0); surfaceData.metallic = metal; surfaceData.ambientOcclusion = ao; surfaceData.specularOcclusion = 1.0;
+    surfaceData.normalWS = world; surfaceData.geomNormalWS = input.tangentToWorld[2]; surfaceData.tangentWS = T; surfaceData.specularColor = 0.0; surfaceData.ior = 1.0; surfaceData.transmittanceColor = 1.0; surfaceData.atDistance = 1.0;
+
+#if HAVE_DECALS && !defined(SHADER_STAGE_RAY_TRACING)
+    if (_EnableDecals)
+    {
+        float alpha = 1.0; DecalSurfaceData decal = GetDecalSurfaceData(posInput, input, alpha);
+    #ifdef DECAL_SURFACE_GRADIENT
+        float3 gradient = SurfaceGradientFromPerturbedNormal(N, surfaceData.normalWS); ApplyDecalToSurfaceData(decal, input.tangentToWorld[2], surfaceData, gradient); surfaceData.normalWS = SurfaceGradientResolveNormal(N, gradient);
+    #else
+        ApplyDecalToSurfaceData(decal, input.tangentToWorld[2], surfaceData);
+    #endif
+    }
+#endif
+#if defined(DEBUG_DISPLAY)
+    ApplyDebugToSurfaceData(input.tangentToWorld, surfaceData);
+#endif
+    surfaceData.specularOcclusion = GetSpecularOcclusionFromAmbientOcclusion(ClampNdotV(dot(surfaceData.normalWS, V)), surfaceData.ambientOcclusion, PerceptualSmoothnessToRoughness(surfaceData.perceptualSmoothness));
+    surfaceData.tangentWS = Orthonormalize(surfaceData.tangentWS, surfaceData.normalWS);
+#if !defined(SHADER_STAGE_RAY_TRACING)
+    surfaceData.perceptualSmoothness = GeometricNormalFiltering(surfaceData.perceptualSmoothness, input.tangentToWorld[2], 0.1, 0.2); // no glitter on small bumps
+#endif
+    input.texCoord1 = 0.0; input.texCoord2 = 0.0;
+    GetBuiltinData(input, V, posInput, surfaceData, 1.0, surfaceData.normalWS, 0.0, glow, builtinData);
+    RAY_TRACING_OPTIONAL_ALPHA_TEST_PASS
+}

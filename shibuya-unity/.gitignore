@@ -1,0 +1,13 @@
+/Library/
+/Temp/
+/Logs/
+/UserSettings/
+/obj/
+/ShibuyaWork/
+*.csproj
+*.sln
+*.slnx
+/Assets/Shibuya/Generated/
+/Assets/Shibuya/Models/
+/Assets/Shibuya/Textures/
+/Assets/Shibuya/Layouts~/

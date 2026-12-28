@@ -1,0 +1,173 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using UnityEditor;
+using UnityEditor.Build.Reporting;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.Rendering;
+using UnityEngine.Rendering.HighDefinition;
+using V3 = UnityEngine.Vector3;
+
+// scene, light, pictures, checks, game
+public static partial class Shibuya
+{
+    const string Scenes = Root + "/Scenes"; static string SceneFile => Scenes + "/Shibuya.unity";
+    static Dictionary<string, string> meshFiles; static Dictionary<string, Material[]> looks;
+
+    static Mesh MeshOf(string name)
+    {
+        meshFiles ??= Directory.GetFiles(Root + "/Models", "*.smesh", SearchOption.AllDirectories).ToDictionary(Path.GetFileNameWithoutExtension, f => f.Replace('\\', '/')); if (!meshFiles.TryGetValue(name, out var file)) throw new Exception("model missing: " + name);
+        var m = AssetDatabase.LoadAssetAtPath<Mesh>(file); if (!m) throw new Exception("model not imported: " + file); return m;
+    }
+    static Material[] LooksOf(string name)
+    {
+        looks ??= ShibuyaData.Load<ShibuyaData.Models>("models").models.ToDictionary(m => m.name, m => m.slots.Select(s => AssetDatabase.LoadAssetAtPath<Material>(MaterialPath(s)) ?? throw new Exception("material missing: " + s)).ToArray()); return looks[name];
+    }
+    static bool Bulky(Mesh m, V3 scale) { var s = V3.Scale(m.bounds.size, scale); return s.y > .35f && s.x > .4f && s.z > .4f && !new[] { "glass", "leaf", "bush", "lantern", "panel" }.Any(m.name.Contains); }
+
+    static GameObject Put(string mesh, Transform parent, V3 at, Quaternion turn, V3 scale, bool still = true)
+    {
+        var m = MeshOf(mesh); var g = new GameObject(mesh); g.transform.SetParent(parent, false); g.transform.SetPositionAndRotation(at, turn); g.transform.localScale = scale; g.AddComponent<MeshFilter>().sharedMesh = m; var r = g.AddComponent<MeshRenderer>(); r.sharedMaterials = LooksOf(mesh); bool glass = mesh.EndsWith("__glass");
+        r.receiveGI = ReceiveGI.LightProbes; r.lightProbeUsage = LightProbeUsage.BlendProbes; r.motionVectorGenerationMode = still ? MotionVectorGenerationMode.Camera : MotionVectorGenerationMode.Object; r.shadowCastingMode = glass ? ShadowCastingMode.Off : ShadowCastingMode.On;
+        if (still) GameObjectUtility.SetStaticEditorFlags(g, (glass ? 0 : StaticEditorFlags.ContributeGI) | StaticEditorFlags.ReflectionProbeStatic); return g;
+    }
+    static List<GameObject> PutAll(ShibuyaData.Group g, Transform parent)
+    {
+        var list = new List<GameObject>(); for (int i = 0; i < g.count; i++) { var o = Put(g.mesh, parent, V3.zero, Quaternion.identity, V3.one); ShibuyaStock.Place(o.transform, g.trs, i); if (g.article[i] != 0) o.GetComponent<MeshRenderer>().SetShaderUserValue((uint)g.article[i]); list.Add(o); } return list;
+    }
+    static Transform Box(string name, Transform parent = null) { var t = new GameObject(name).transform; t.SetParent(parent, false); return t; }
+
+    static IEnumerator Build(string size)
+    {
+        if (size != "center" && size != "all") throw new Exception("build center or build all"); meshFiles = null; looks = null; if (!AssetDatabase.LoadAssetAtPath<HDRenderPipelineAsset>(Asset)) throw new Exception("run setup first");
+        var data = ShibuyaData.Load<ShibuyaData.City>(size); var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single); Directory.CreateDirectory(Scenes); double pause = EditorApplication.timeSinceStartup; bool Tired() { if (EditorApplication.timeSinceStartup - pause < .3) return false; pause = EditorApplication.timeSinceStartup; return true; }
+        var city = new GameObject("Shibuya").AddComponent<ShibuyaCity>(); city.enabled = false; var root = city.transform; Transform town = Box("City", root), street = Box("Street", root), shops = Box("Shops", root);
+
+        foreach (var p in data.city) { var g = Put(p.mesh, town, ShibuyaData.V(p.at), Quaternion.identity, V3.one); if (!p.mesh.EndsWith("__glass") && !p.mesh.EndsWith("_screen")) g.AddComponent<MeshCollider>().sharedMesh = MeshOf(p.mesh); if (Tired()) { EditorUtility.DisplayProgressBar("Shibuya", "city", .2f); yield return null; } }
+        foreach (var g in data.street) { foreach (var o in PutAll(g, street)) if (Bulky(MeshOf(g.mesh), o.transform.localScale)) { var m = MeshOf(g.mesh); if (g.mesh.StartsWith("SM_tree") || g.mesh.StartsWith("SM_lamp") || g.mesh.StartsWith("SM_pole")) { var c = o.AddComponent<CapsuleCollider>(); c.radius = .15f; c.height = 3; c.center = new V3(0, 1.5f, 0); } else { var c = o.AddComponent<BoxCollider>(); c.center = m.bounds.center; c.size = m.bounds.size; } } if (Tired()) { EditorUtility.DisplayProgressBar("Shibuya", "street", .4f); yield return null; } }
+
+        var list = new List<ShibuyaCity.Shop>(); int k = 0;
+        foreach (var s in data.shops)
+        {
+            var box = Box($"{s.index:000} {s.name}", shops); V3 at = ShibuyaData.V(s.at), into = ShibuyaData.V(s.into), middle = at + into * (s.depth / 2) + V3.up * 1.5f; var shop = new ShibuyaCity.Shop { name = s.name, at = middle };
+            foreach (var g in s.room) foreach (var o in PutAll(g, box)) if (!g.mesh.EndsWith("__glass")) o.AddComponent<MeshCollider>().sharedMesh = MeshOf(g.mesh);
+            var stock = Box("Goods", box).gameObject.AddComponent<ShibuyaStock>(); stock.enabled = false; stock.preview = size == "center" || V3.Distance(middle, ShibuyaData.V(data.start)) < 90; stock.lots = s.goods.Select(g => { var m = MeshOf(g.mesh); bool big = Bulky(m, new V3(g.trs[7], g.trs[8], g.trs[9])); return new ShibuyaStock.Lot { mesh = m, materials = LooksOf(g.mesh), trs = g.trs, article = g.article, solid = big, shadow = !g.mesh.EndsWith("__glass") && m.bounds.size.magnitude > .3f }; }).ToArray(); shop.stock = stock;
+            if (s.doors.Length > 0) { var d = Box("Door", box).gameObject.AddComponent<ShibuyaDoor>(); d.entry = ShibuyaData.V(s.entry); d.slide = ShibuyaData.V(s.slide); var leaves = s.doors.SelectMany(l => Enumerable.Range(0, l.trs.Length / 10).Select(i => { var o = Put(l.mesh, d.transform, V3.zero, Quaternion.identity, V3.one, false); ShibuyaStock.Place(o.transform, l.trs, i); return (i, o.transform); })).ToArray(); d.left = leaves.Where(x => x.i == 0).Select(x => x.transform).ToArray(); d.right = leaves.Where(x => x.i == 1).Select(x => x.transform).ToArray(); }
+            shop.lights = s.lights.Select(l => CeilingLight(l, box, s.depth + 3)).ToArray(); var p = Probe("Reflection", box, middle, new V3(Mathf.Max(1, s.width + .3f), 3.4f, s.depth + .3f), Quaternion.LookRotation(into), false); p.weight = 1; list.Add(shop); if (++k % 8 == 0 || Tired()) { EditorUtility.DisplayProgressBar("Shibuya", $"shop {k} of {data.shops.Length}", .5f + .5f * k / data.shops.Length); yield return null; }
+        }
+        city.shops = list.ToArray(); city.path = Points(data.path); city.sunlight = ShibuyaData.V(data.sun);
+
+        var sun = new GameObject("Sun").AddComponent<Light>(); sun.transform.SetParent(root); sun.type = LightType.Directional; sun.shadows = LightShadows.Soft; var hs = sun.gameObject.AddComponent<HDAdditionalLightData>(); HDAdditionalLightData.InitDefaultHDAdditionalLightData(hs); hs.angularDiameter = .53f; hs.interactsWithSky = true; hs.SetShadowResolutionOverride(true); hs.SetShadowResolution(2048); sun.lightmapBakeType = LightmapBakeType.Mixed; city.sun = sun;
+        var lampBox = Box("Street lamps", root); city.lamps = Points(data.lamps).Select(p => StreetLamp(p, lampBox)).ToArray(); var stations = Box("Reflections", root); city.probes = Spread(city.path, 45).Select((p, i) => Probe($"Street {i}", stations, p + V3.up * 4, new V3(70, 40, 70), Quaternion.identity, true)).ToArray();
+
+        Volume Vol(string name, float priority, Action<VolumeProfile> fill) { var v = new GameObject(name).AddComponent<Volume>(); v.transform.SetParent(root); v.isGlobal = true; v.priority = priority; var file = $"{Made}/{name}.asset"; var p = AssetDatabase.LoadAssetAtPath<VolumeProfile>(file); if (!p) { p = ScriptableObject.CreateInstance<VolumeProfile>(); AssetDatabase.CreateAsset(p, file); } fill(p); v.sharedProfile = p; return v; }
+        Vol("Look", 0, p => LookProfile(p, false)); city.day = Vol("Day", 1, DayProfile); city.dark = Vol("Night", 2, NightProfile);
+
+        var body = new GameObject("Visitor"); body.transform.position = ShibuyaData.V(data.start); var facing = ShibuyaData.V(data.facing); facing.y = 0; body.transform.rotation = Quaternion.LookRotation(facing); var cc = body.AddComponent<CharacterController>(); cc.height = 1.72f; cc.radius = .24f; cc.center = new V3(0, .88f, 0); cc.stepOffset = .3f; var w = body.AddComponent<ShibuyaWalker>(); w.city = city; var cam = NewCamera("Eyes"); cam.tag = "MainCamera"; cam.transform.SetParent(body.transform, false); cam.transform.localPosition = new V3(0, 1.62f, 0); cam.gameObject.AddComponent<AudioListener>(); w.eyes = cam; var b = body.AddComponent<ShibuyaBench>(); b.city = city; b.walker = w;
+
+        var volume = new GameObject("Light probes").AddComponent<ProbeVolume>(); volume.transform.SetParent(root); var area = new Bounds(city.shops[0].at, V3.zero); foreach (var s in city.shops) area.Encapsulate(s.at); foreach (var p in city.path) area.Encapsulate(p); area.Expand(new V3(24, 0, 24)); volume.mode = ProbeVolume.Mode.Local; volume.transform.position = new V3(area.center.x, 11, area.center.z); volume.size = new V3(area.size.x, 24, area.size.z);
+        EditorUtility.ClearProgressBar(); foreach (var s in city.shops) s.stock.enabled = true; city.enabled = true; EditorSceneManager.SaveScene(scene, SceneFile); EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(SceneFile, true) }; Log($"built {size}: {data.city.Length} pieces of city, {data.shops.Length} shops, {city.shops.Sum(s => s.stock.Count)} articles, {city.shops.Sum(s => s.lights.Length)} ceiling lights, {city.lamps.Length} street lamps");
+    }
+    static V3[] Points(float[] a) => Enumerable.Range(0, a.Length / 3).Select(i => ShibuyaData.V(a, i * 3)).ToArray();
+    static IEnumerable<V3> Spread(V3[] points, float apart) { var taken = new List<V3>(); foreach (var p in points) if (taken.All(q => V3.Distance(p, q) > apart)) { taken.Add(p); yield return p; } }
+
+    static Light CeilingLight(ShibuyaData.Lamp d, Transform parent, float range)
+    {
+        var g = new GameObject("Ceiling light"); g.transform.SetParent(parent); V3 along = ShibuyaData.V(d.along); g.transform.SetPositionAndRotation(ShibuyaData.V(d.at), Quaternion.LookRotation(V3.down, V3.Cross(V3.down, along))); var l = g.AddComponent<Light>(); l.type = LightType.Rectangle; var h = g.AddComponent<HDAdditionalLightData>(); HDAdditionalLightData.InitDefaultHDAdditionalLightData(h);
+        l.areaSize = new Vector2(d.size[0], d.size[1]); l.lightUnit = LightUnit.Lumen; l.intensity = LightUnitUtils.ConvertIntensity(l, d.lumens, LightUnit.Lumen, LightUnit.Nits); l.color = new Color(d.color[0], d.color[1], d.color[2]); l.useColorTemperature = false; h.range = range; h.fadeDistance = 60; h.shadowFadeDistance = 18; h.affectsVolumetric = false; h.SetShadowResolutionOverride(true); h.SetShadowResolution(512); l.shadows = LightShadows.Soft; l.lightmapBakeType = LightmapBakeType.Mixed; return l;
+    }
+    static Light StreetLamp(V3 at, Transform parent)
+    {
+        var g = new GameObject("Street lamp"); g.transform.SetParent(parent); g.transform.position = at; var l = g.AddComponent<Light>(); l.type = LightType.Point; var h = g.AddComponent<HDAdditionalLightData>(); HDAdditionalLightData.InitDefaultHDAdditionalLightData(h); l.lightUnit = LightUnit.Lumen; l.intensity = LightUnitUtils.ConvertIntensity(l, 6500, LightUnit.Lumen, LightUnit.Candela); l.color = new Color(1, .9f, .76f); l.useColorTemperature = false; h.range = 18; h.fadeDistance = 120; h.shadowFadeDistance = 30; h.SetShadowResolutionOverride(true); h.SetShadowResolution(256); l.shadows = LightShadows.Soft; l.lightmapBakeType = LightmapBakeType.Mixed; return l;
+    }
+    static HDAdditionalReflectionData Probe(string name, Transform parent, V3 at, V3 size, Quaternion turn, bool live)
+    {
+        var g = new GameObject(name); g.transform.SetParent(parent); g.transform.SetPositionAndRotation(at, turn); g.AddComponent<ReflectionProbe>(); var p = g.AddComponent<HDAdditionalReflectionData>(); p.influenceVolume.shape = InfluenceShape.Box; p.influenceVolume.boxSize = size; p.influenceVolume.boxBlendDistancePositive = p.influenceVolume.boxBlendDistanceNegative = V3.one * (live ? 8 : .3f); p.mode = live ? ProbeSettings.Mode.Realtime : ProbeSettings.Mode.Baked; p.realtimeMode = ProbeSettings.RealtimeMode.OnDemand; return p;
+    }
+    static Camera NewCamera(string name)
+    {
+        var c = new GameObject(name).AddComponent<Camera>(); c.nearClipPlane = .06f; c.farClipPlane = 2500; c.fieldOfView = 58; var h = c.gameObject.AddComponent<HDAdditionalCameraData>(); h.antialiasing = HDAdditionalCameraData.AntialiasingMode.TemporalAntialiasing; h.TAAQuality = HDAdditionalCameraData.TAAQualityLevel.High; h.allowDynamicResolution = true; h.allowDeepLearningSuperSampling = true; return c;
+    }
+
+    static T Part<T>(VolumeProfile p) where T : VolumeComponent { if (!p.TryGet<T>(out var c)) { c = p.Add<T>(); c.name = typeof(T).Name; AssetDatabase.AddObjectToAsset(c, p); } c.active = true; EditorUtility.SetDirty(c); EditorUtility.SetDirty(p); return c; }
+    static void Is<T>(VolumeParameter<T> p, T value) { p.overrideState = true; p.value = value; }
+    static void LookProfile(VolumeProfile p, bool photo)
+    {
+        var gi = Part<GlobalIllumination>(p); Is(gi.enable, true); Is(gi.tracing, RayCastingMode.RayMarching); gi.quality.overrideState = true; gi.quality.value = photo ? 2 : 1; var ao = Part<ScreenSpaceAmbientOcclusion>(p); Is(ao.intensity, 1); Is(ao.radius, 1.5f); ao.quality.overrideState = true; ao.quality.value = photo ? 2 : 1;
+        var r = Part<ScreenSpaceReflection>(p); Is(r.enabled, true); Is(r.usedAlgorithm, ScreenSpaceReflectionAlgorithm.PBRAccumulation); r.quality.overrideState = true; r.quality.value = photo ? 2 : 1; var c = Part<ContactShadows>(p); Is(c.enable, true); Is(c.length, .12f); Is(c.maxDistance, 40);
+        var s = Part<HDShadowSettings>(p); Is(s.maxShadowDistance, photo ? 320 : 180); Is(s.cascadeShadowSplitCount, 4); var m = Part<MicroShadowing>(p); Is(m.enable, true); var b = Part<Bloom>(p); Is(b.intensity, .14f); Is(b.scatter, .65f); Is(Part<Tonemapping>(p).mode, TonemappingMode.ACES); Is(Part<Vignette>(p).intensity, .16f); var g = Part<FilmGrain>(p); Is(g.type, FilmGrainLookup.Thin1); Is(g.intensity, .15f); Is(Part<MotionBlur>(p).intensity, 0); var color = Part<ColorAdjustments>(p); Is(color.contrast, -6); Is(Part<VolumetricClouds>(p).enable, photo);
+    }
+    static void Exposed(VolumeProfile p, float darkest, float brightest, float up) { var e = Part<Exposure>(p); Is(e.mode, ExposureMode.AutomaticHistogram); Is(e.meteringMode, MeteringMode.CenterWeighted); Is(e.limitMin, darkest); Is(e.limitMax, brightest); Is(e.compensation, up); Is(e.adaptationSpeedDarkToLight, 3); Is(e.adaptationSpeedLightToDark, 2); }
+    static void DayProfile(VolumeProfile p)
+    {
+        var v = Part<VisualEnvironment>(p); Is(v.skyType, (int)SkyType.PhysicallyBased); Is(v.skyAmbientMode, SkyAmbientMode.Dynamic); var sky = Part<PhysicallyBasedSky>(p); Is(sky.type, PhysicallyBasedSkyModel.EarthAdvanced); Is(sky.groundTint, new Color(.3f, .3f, .3f)); var f = Part<Fog>(p); Is(f.enabled, true); Is(f.meanFreePath, 1600); Is(f.baseHeight, 0); Is(f.maximumHeight, 120); Is(f.enableVolumetricFog, true); Is(f.albedo, new Color(.9f, .94f, 1)); Exposed(p, 6.5f, 15, .3f);
+    }
+    static void NightProfile(VolumeProfile p)
+    {
+        var v = Part<VisualEnvironment>(p); Is(v.skyType, (int)SkyType.Gradient); Is(v.skyAmbientMode, SkyAmbientMode.Dynamic); var sky = Part<GradientSky>(p); Is(sky.top, new Color(.010f, .014f, .030f)); Is(sky.middle, new Color(.085f, .070f, .080f)); Is(sky.bottom, new Color(.05f, .045f, .045f)); Is(sky.gradientDiffusion, 3); Is(sky.skyIntensityMode, SkyIntensityMode.Exposure); Is(sky.exposure, 2.5f); var f = Part<Fog>(p); Is(f.enabled, true); Is(f.meanFreePath, 500); Is(f.baseHeight, 0); Is(f.maximumHeight, 60); Is(f.enableVolumetricFog, true); Is(f.albedo, new Color(.95f, .95f, 1)); Exposed(p, 2.5f, 9.5f, -.4f);
+    }
+
+    static ShibuyaCity City() { var c = UnityEngine.Object.FindAnyObjectByType<ShibuyaCity>(); if (c) return c; if (!File.Exists(SceneFile)) throw new Exception("run build center first"); EditorSceneManager.OpenScene(SceneFile); return UnityEngine.Object.FindAnyObjectByType<ShibuyaCity>(); }
+    static void Time(string when, bool rain) { if (when != "day" && when != "night") throw new Exception("time day or time night"); var c = City(); c.Set(when == "night", rain); EditorUtility.SetDirty(c); EditorSceneManager.MarkSceneDirty(c.gameObject.scene); EditorSceneManager.SaveScene(c.gameObject.scene); }
+
+    /// <summary>Light that bounces: probes every metre near walls, and how much sky each of them sees. Uses the graphics card.</summary>
+    static IEnumerator Light()
+    {
+        var c = City(); var scene = c.gameObject.scene; var file = Made + "/Probes.asset"; var set = AssetDatabase.LoadAssetAtPath<ProbeVolumeBakingSet>(file);
+        if (!set) { set = ScriptableObject.CreateInstance<ProbeVolumeBakingSet>(); typeof(ProbeVolumeBakingSet).GetMethod("SetDefaults", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public)?.Invoke(set, null); AssetDatabase.CreateAsset(set, file); }
+        set.minDistanceBetweenProbes = 1; set.simplificationLevels = 3; set.skyOcclusion = true; set.skyOcclusionBakingSamples = 512; set.TryAddScene(AssetDatabase.AssetPathToGUID(scene.path)); EditorUtility.SetDirty(set); ProbeReferenceVolume.instance.SetActiveBakingSet(set);
+        var settings = new LightingSettings { name = "Shibuya", bakedGI = true, lightmapper = LightingSettings.Lightmapper.ProgressiveGPU, mixedBakeMode = MixedLightingMode.IndirectOnly, indirectSampleCount = 256, environmentSampleCount = 256, maxBounces = 3 }; 
+#pragma warning disable 618 // the old realtime method must stay off as long as the setting exists
+        settings.realtimeGI = false;
+#pragma warning restore 618
+        AssetDatabase.CreateAsset(settings, Made + "/Baking.lighting"); Lightmapping.lightingSettings = settings; bool was = c.night, wet = c.rain; c.baked = false;
+        foreach (bool night in new[] { false, true }) // two sets of probes: sunlight that bounces by day must not stay at night
+        {
+            string name = night ? "Night" : "Day"; set.TryAddScenario(name); ProbeReferenceVolume.instance.lightingScenario = name; c.Set(night, false); foreach (var s in c.shops) foreach (var l in s.lights) l.enabled = true; AssetDatabase.SaveAssets(); yield return null; double t = EditorApplication.timeSinceStartup;
+            if (Application.isBatchMode) { if (!Lightmapping.Bake()) throw new Exception("baking failed, see the Unity log"); }
+            else { if (!Lightmapping.BakeAsync()) throw new Exception("baking did not start, see the Unity log"); while (Lightmapping.isRunning) { EditorUtility.DisplayProgressBar("Shibuya", "light: " + name, Lightmapping.buildProgress); yield return null; } EditorUtility.ClearProgressBar(); }
+            Log($"light {name}: {EditorApplication.timeSinceStartup - t:0} s");
+        }
+        c.baked = true; c.Set(was, wet); EditorUtility.SetDirty(c); EditorSceneManager.MarkSceneDirty(scene); EditorSceneManager.SaveScene(scene);
+    }
+
+    // ---- pictures
+    static (V3 eye, V3 look) View(string name, ShibuyaCity c)
+    {
+        if (name.StartsWith("shop:")) { var s = ShibuyaData.Load<ShibuyaData.City>("center").shops.Where(x => x.name == name.Substring(5)).OrderByDescending(x => x.depth * x.width).FirstOrDefault() ?? throw new Exception("no such shop: " + string.Join(" ", c.shops.Select(x => x.name).Distinct())); V3 at = ShibuyaData.V(s.at), into = ShibuyaData.V(s.into); return (at + into * .5f + V3.up * 1.55f, at + into * 6 + V3.up * 1.1f); }
+        if (name.StartsWith("at:")) { var v = name.Substring(3).Split(',').Select(x => float.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray(); return (new V3(v[0], v[1], v[2]), new V3(v[3], v[4], v[5])); }
+        switch (name) { case "gate": return (new V3(-20.5f, 1.7f, 14.5f), new V3(-40, 3.4f, 38)); case "street": return (new V3(-38.8f, 1.65f, 38.6f), new V3(-68.2f, 2.6f, 62.4f)); case "plaza": return (new V3(-3, 1.65f, -6), new V3(-24, 6, 20)); case "above": return (new V3(40, 48, -40), new V3(-30, 0, 25)); default: throw new Exception("views: gate street plaza above shop:<name> at:x,y,z,x,y,z"); }
+    }
+    static IEnumerator Pictures(string[] names)
+    {
+        var c = City(); if (names.Length == 0) names = new[] { "gate", "street", "plaza", "above", "shop:konbini" }; var cam = NewCamera("Shibuya picture"); cam.gameObject.hideFlags = HideFlags.DontSave; cam.enabled = false; cam.allowDynamicResolution = false; bool slow = ShaderUtil.allowAsyncCompilation; ShaderUtil.allowAsyncCompilation = false; var rt = new RenderTexture(1920, 1080, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB); cam.targetTexture = rt; var quick = new GameObject("Quick exposure") { hideFlags = HideFlags.DontSave }.AddComponent<Volume>(); quick.isGlobal = true; quick.priority = 100; quick.profile = ScriptableObject.CreateInstance<VolumeProfile>(); Is(quick.profile.Add<Exposure>().adaptationMode, AdaptationMode.Fixed);
+        try
+        {
+            foreach (var name in names)
+            {
+                var (eye, look) = View(name, c); cam.transform.position = eye; cam.transform.LookAt(look); cam.GetComponent<HDAdditionalCameraData>().hasPersistentHistory = true; foreach (var s in c.shops) foreach (var l in s.lights) if (l) { float d = V3.Distance(eye, s.at); l.enabled = d < c.lit; l.shadows = d < c.shaded ? LightShadows.Soft : LightShadows.None; }
+                for (int i = 0; i < 90; i++) { cam.Render(); if (i % 6 == 0) { EditorApplication.QueuePlayerLoopUpdate(); yield return null; } }
+                RenderTexture.active = rt; var t = new Texture2D(1920, 1080, TextureFormat.RGB24, false); t.ReadPixels(new Rect(0, 0, 1920, 1080), 0, 0); t.Apply(); RenderTexture.active = null; var file = $"{Work}/{name.Replace(':', '_').Replace(',', '_')}_{(c.night ? "night" : "day")}{(c.rain ? "_rain" : "")}.png"; File.WriteAllBytes(file, t.EncodeToPNG()); var px = t.GetPixels32(); double mean = px.Where((_, i) => i % 97 == 0).Average(x => (x.r + x.g + x.b) / 3.0); int pink = px.Where((_, i) => i % 97 == 0).Count(x => x.r > 240 && x.g < 40 && x.b > 240); UnityEngine.Object.DestroyImmediate(t); Log($"picture {file}, brightness {mean:0} of 255{(pink > 200 ? ", PINK: a shader does not work" : "")}{(mean < 4 ? ", BLACK" : "")}");
+            }
+        }
+        finally { ShaderUtil.allowAsyncCompilation = slow; cam.targetTexture = null; UnityEngine.Object.DestroyImmediate(cam.gameObject); UnityEngine.Object.DestroyImmediate(quick.gameObject); rt.Release(); UnityEngine.Object.DestroyImmediate(rt); }
+    }
+
+    static void Check()
+    {
+        var wrong = new List<string>(); meshFiles = null; looks = null; var models = ShibuyaData.Load<ShibuyaData.Models>("models").models; long triangles = 0;
+        foreach (var m in models) { try { var mesh = MeshOf(m.name); long n = 0; for (int i = 0; i < mesh.subMeshCount; i++) n += mesh.GetIndexCount(i, 0) / 3; triangles += n; if (n != m.triangles || mesh.subMeshCount != m.slots.Length || (mesh.bounds.min - ShibuyaData.V(m.min)).magnitude > .01f) wrong.Add($"{m.name}: {n} triangles instead of {m.triangles}"); LooksOf(m.name); } catch (Exception e) { wrong.Add(e.Message); } }
+        foreach (var n in new[] { Made + "/ShibuyaSurface.shader" }) { var s = AssetDatabase.LoadAssetAtPath<Shader>(n); if (!s) wrong.Add("missing " + n); else if (ShaderUtil.ShaderHasError(s)) wrong.AddRange(ShaderUtil.GetShaderMessages(s).Take(8).Select(m => $"shader {m.file}:{m.line} {m.message}")); }
+        if (PlayerSettings.colorSpace != ColorSpace.Linear) wrong.Add("colour space is not linear"); if (!(GraphicsSettings.currentRenderPipeline is HDRenderPipelineAsset)) wrong.Add("HDRP is not active");
+        var c = File.Exists(SceneFile) ? City() : null; string text = $"{models.Length} models, {triangles:N0} triangles, {(c ? $"{c.shops.Length} shops, {c.shops.Sum(s => s.stock.Count):N0} articles" : "no scene yet")}, DLSS on this card: {(HDDynamicResolutionPlatformCapabilities.DLSSDetected ? "yes" : "no")}\n" + (wrong.Count == 0 ? "all good\n" : $"{wrong.Count} problems\n" + string.Join("\n", wrong) + "\n"); File.WriteAllText(Work + "/check.txt", text); Log(text.Trim()); if (wrong.Count > 0) throw new Exception($"{wrong.Count} problems, see {Work}/check.txt");
+    }
+
+    static void Player()
+    {
+        City(); Quality("play"); PlayerSettings.enableFrameTimingStats = true; PlayerSettings.fullScreenMode = FullScreenMode.FullScreenWindow; var r = BuildPipeline.BuildPlayer(new BuildPlayerOptions { scenes = new[] { SceneFile }, locationPathName = Work + "/Game/Shibuya.exe", target = BuildTarget.StandaloneWindows64 });
+        if (r.summary.result != BuildResult.Succeeded) throw new Exception($"the game was not made: {r.summary.totalErrors} errors, see the Unity log"); Log($"game: {Work}/Game/Shibuya.exe, {r.summary.totalSize / 1048576} MB");
+    }
+}
