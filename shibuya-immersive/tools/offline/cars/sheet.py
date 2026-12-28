@@ -1,0 +1,1 @@
+import sys; from PIL import Image; S='/tmp/claude-0/s/339932951451/scratchpad/out/'; c=sys.argv[2:]; I=[Image.open(S+x).convert('RGB') for x in c]; k=2; w=I[0].width; h=I[0].height; o=Image.new('RGB',(w*k,h*((len(I)+k-1)//k))); [o.paste(i,((n%k)*w,(n//k)*h)) for n,i in enumerate(I)]; o.save(S+sys.argv[1])

@@ -12,7 +12,7 @@ export const G: Record<string, { value: any }> = {
   uRefl: { value: null }, uReflMat: { value: new THREE.Matrix4() }, uReflOn: { value: 1 }, uReflPx: { value: new THREE.Vector2(1, 1) },
   uSignTex: { value: null }, uAdsTex: { value: null }, uRooms: { value: null }, uFaces: { value: null }, uFoliage: { value: null }, uGAlb: { value: null }, uGNor: { value: null }, uGOrm: { value: null }, uWAlb: { value: null }, uWNor: { value: null }, uWOrm: { value: null }, uVideo: { value: null }, uVideoOn: { value: 0 },
   // temporal pipeline: un-jittered view-projection of this / the previous frame, mip bias for sub-native rendering, animated noise index
-  uPVn: { value: new THREE.Matrix4() }, uPVp: { value: new THREE.Matrix4() }, uLodB: { value: 0 }, uJit: { value: 0 }, uUltra: { value: 0 }, uDetail: { value: null }, uSunSize: { value: 0.02 },
+  uPVn: { value: new THREE.Matrix4() }, uPVp: { value: new THREE.Matrix4() }, uLodB: { value: 0 }, uJit: { value: 0 }, uUltra: { value: 0 }, uDetail: { value: null }, uSunSize: { value: 0.02 }, /** strength of the lamps inside shops */ uShK: { value: 0.5 },
 };
 /** second render target of the main pass: screen-space motion (uv units) + reactive mask. Ignored by single-target passes. */
 export const MOTION = /* glsl */ `
@@ -45,7 +45,7 @@ vec4 shibLight(vec3 p,vec3 n){
 vec3 shibIrr(vec3 p,vec3 n){vec4 l=shibLight(p,n);vec3 sk=mix(uSkyHor,uSkyUp,clamp(n.y*.5+.5,0.,1.));return PI*(sk*l.w+uBounce*(1.-l.w*.8)*(.75-.25*n.y))+l.rgb*uNight+uGlow*(.4+.6*l.w);}
 vec3 shibFog(vec3 c,vec3 wp){vec3 d=wp-cameraPosition;float L=length(d);d/=max(L,1e-3);float hf=exp(-max(wp.y,0.)*.012);float f=1.-exp(-L*uFogDen*(.35+.65*hf));float s=pow(max(dot(d,uSunDir),0.),10.);return mix(c,uFogCol+uFogSun*s,f*.96);}
 `;
-const LIGHTS = /* glsl */ `
+export const LIGHTS = /* glsl */ `
 #ifdef USE_ENVMAP
  { vec3 nW=shibInvDir(geometryNormal,viewMatrix); vec3 rW=reflect(-shibInvDir(geometryViewDir,viewMatrix),nW); vec4 rl=shibLight(vWP+nW*.6,normalize(mix(rW,nW,material.roughness*.5)));
    vec3 ibl=getIBLRadiance(geometryViewDir,geometryNormal,material.roughness); float occ=clamp(rl.w*1.35+.05,0.,1.); occ=mix(1.,occ,smoothstep(.0,.55,material.roughness)*.75+.25);
@@ -94,17 +94,18 @@ vec2 pom(highp sampler2DArray hm,vec2 uv,vec2 gx,vec2 gy,float layer,vec2 slope,
  float a=h-ray,b=(ray+st)-ph; float t=clamp(a/max(a+b,1e-4),0.,1.); return u-d*t; }
 `;
 
-type Patch = { vPrev?: string; reactive?: string; pom?: boolean; vPars?: string; vNormal?: string; vMain?: string; fPars?: string; fColor?: string; fEmissive?: string; fLights?: string; fEnd?: string; uniforms?: Record<string, { value: any }>; key: string };
+type Patch = { vPrev?: string; reactive?: string; pom?: boolean; vPars?: string; vNormal?: string; vMain?: string; fPars?: string; fColor?: string; fEmissive?: string; fLights?: string; fEnd?: string; fGlobal?: string; fSwap?: [string, string][]; uniforms?: Record<string, { value: any }>; key: string };
 /** injects the world lighting model into a standard PBR material */
 export function patch<T extends THREE.Material>(m: T, p: Patch): T {
   (m as any).onBeforeCompile = (s: any) => {
     Object.assign(s.uniforms, G, p.uniforms || {});
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vWP; varying vec3 vWN; ${p.vPrev ? 'varying vec3 vPP;' : ''}\n${p.vPars || ''}`).replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n${p.vNormal || ''}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${p.vMain || ''}`)
-      .replace('#include <fog_vertex>', `{ vec4 q=vec4(transformed,1.); vec3 qn=objectNormal;\n#ifdef USE_INSTANCING\nq=instanceMatrix*q; qn=mat3(instanceMatrix)*qn;\n#endif\nvWP=(modelMatrix*q).xyz; vWN=normalize(mat3(modelMatrix)*qn); ${p.vPrev || ''} }`);
+      .replace('#include <fog_vertex>', `{ vec4 q=vec4(transformed,1.); vec3 qn=objectNormal;\n#ifdef USE_INSTANCING\nq=instanceMatrix*q; qn=mat3(instanceMatrix)*qn;\n#endif\nvWP=(modelMatrix*q).xyz; vWN=normalize(mat3(modelMatrix)*qn+vec3(0.,1e-6,0.)); ${p.vPrev || ''} }`);
     let f: string = s.fragmentShader; const has = false;
-    f = f.replace('#include <common>', `#include <common>\n${has ? '' : INVT}${LIB}${MOTION}${p.vPrev ? 'varying vec3 vPP;' : ''}${p.pom ? POM : ''}\n${p.fPars || ''}`).replace('#include <shadowmap_pars_fragment>', SHADOW_PARS.replace('uniform float uJit,uSunSize;', '')).replace('#include <map_fragment>', '').replace('#include <color_fragment>', '');
+    f = f.replace('#include <common>', `#include <common>\n${has ? '' : INVT}${LIB}${MOTION}${p.vPrev ? 'varying vec3 vPP;' : ''}${p.pom ? POM : ''}\n${p.fGlobal || ''}\n${p.fPars || ''}`).replace('#include <shadowmap_pars_fragment>', SHADOW_PARS.replace('uniform float uJit,uSunSize;', '')).replace('#include <map_fragment>', '').replace('#include <color_fragment>', '');
     f = f.replace('#include <normal_fragment_maps>', `vec3 Nw=normalize(vWN); vec3 Vw=normalize(cameraPosition-vWP); vec3 emi=vec3(0.); float aoK=1.;\n${p.fColor || ''}\nnormal=normalize((viewMatrix*vec4(Nw,0.)).xyz);`).replace('#include <emissivemap_fragment>', `totalEmissiveRadiance+=emi; ${p.fEmissive || ''}`);
-    f = f.replace('#include <lights_fragment_maps>', p.fLights ?? LIGHTS).replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse*=aoK;').replace('#include <opaque_fragment>', `${p.fEnd || ''}\noutgoingLight=shibFog(outgoingLight,vWP);\n#include <opaque_fragment>\ngMotion=vec4(motionOf(vec4(vWP,1.),vec4(${p.vPrev ? 'vPP' : 'vWP'},1.)),${p.reactive || '0.'},1.);`).replace('#include <fog_fragment>', '');
+    f = f.replace('#include <lights_fragment_maps>', p.fLights ?? LIGHTS).replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse*=aoK;').replace('#include <opaque_fragment>', `${p.fEnd || ''}\noutgoingLight=min(max(vec3(0.),shibFog(outgoingLight,vWP)),vec3(500.)); /* no invalid number may reach the history */\n#include <opaque_fragment>\ngMotion=vec4(motionOf(vec4(vWP,1.),vec4(${p.vPrev ? 'vPP' : 'vWP'},1.)),${p.reactive || '0.'},1.);`).replace('#include <fog_fragment>', '');
+    if (p.fSwap) { let c = THREE.ShaderChunk.lights_physical_pars_fragment; for (const [a, b] of p.fSwap) { if (!c.includes(a)) console.warn('light hook not found in this three.js revision:', p.key); c = c.replace(a, b); } f = f.replace('#include <lights_physical_pars_fragment>', c); }
     s.fragmentShader = f;
   };
   m.customProgramCacheKey = () => p.key; return m;
@@ -112,7 +113,7 @@ export function patch<T extends THREE.Material>(m: T, p: Patch): T {
 const std = (o: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6, metalness: 0, fog: false, ...o });
 
 /* ------------------------------------------------------------------ weathering shared by hard surfaces */
-const WEATHER = /* glsl */ `
+export const WEATHER = /* glsl */ `
 void weather(inout vec3 alb,inout float ro,inout vec3 N,vec3 wp,float keep){
   float up=clamp(N.y,0.,1.); if(uWet>.01){float st=.5+.5*vn(vec2(dot(wp.xz,vec2(.83,.56))*3.1,wp.y*.35));float w=uWet*mix(.45*st,1.,up)*keep;alb*=mix(1.,.62,w);ro=mix(ro,min(ro,.16+.25*(1.-up)),w*.85);}
   if(uSnow>.01){float n=vn(wp.xz*2.3)*.5+vn(wp.xz*7.1)*.25;float s=smoothstep(.62-.35*uSnow,.9-.2*uSnow,up+n*.25)*smoothstep(0.,.3,uSnow)*keep;alb=mix(alb,vec3(.86,.9,.96),s);ro=mix(ro,.75,s);}

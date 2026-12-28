@@ -23,7 +23,8 @@ export const TRIM = {
 export function palette(k) { for (const [n, [c, m, r, , , e, s]] of Object.entries(TRIM)) k.mats.set('t:' + n, `mat("t:${n}", color=(${c.join(',')}), metallic=${m}, roughness=${r}${e ? `, emissive=(${e.join(',')}), emissive_strength=${s}` : ''})`); return k; }
 
 /* ------------------------------------------------------------------ world accumulators */
-export const W = { parts: [], lights: [], inst: {}, walls: {}, screens: [], solids: [] };
+export const W = { parts: [], lights: [], inst: {}, walls: {}, screens: [], solids: [], shops: [] };
+/** footprint of the building being modelled: the shops of its walls are dug into it */ let CUR = null, CURID = 0; const within = (p, id = 0) => { CUR = p; CURID = id; };
 const put = (type, x, y, z, yaw = 0, s = 1, v = 0) => (W.inst[type] ||= []).push([+x.toFixed(3), +y.toFixed(3), +z.toFixed(3), +yaw.toFixed(1), +s.toFixed(3), +v.toFixed(3)]);
 const light = (x, y, z, nx, ny, nz, area, col, k, kind) => W.lights.push([x, y, z, nx, ny, nz, area, col[0] * k, col[1] * k, col[2] * k, kind]);
 const flush = (k) => { if (k.n || k.head.length) W.parts.push(...k.build()); };
@@ -58,15 +59,16 @@ const fac = (k, name) => { k.mats.set(name, `mat("${name}", color=(0.6,0.6,0.6),
 const setWalls = (id, info) => { W.walls[id] = info; };
 
 /* ------------------------------------------------------------------ storefront bay */
+/** ceiling of the rooms behind the storefronts, floor included */
+export const SHOP_H = 2.85;
 function shop(k, w, u0, bw, g, room, r, o = {}) {
-  const h = g - (o.fascia ?? 1.2), c = u0 + bw / 2; const m = fac(k, `w:${room}:${(r() * 250) | 0}`);
-  B(k, m, w, c, h / 2 + 0.06, 0.08, bw - 0.34, h, 0.16); const pm = o.pier || pick(r, ['t:tile', 't:tileD', 't:dark', 't:stone', 't:alu', 't:tileB']);
-  B(k, pm, w, u0 + 0.12, g / 2, 0.15, 0.3, g, 0.34); B(k, 't:dark', w, c, h + 0.1, 0.2, bw - 0.3, 0.1, 0.36); B(k, 't:stone', w, c, 0.09, 0.28, bw - 0.1, 0.14, 0.56);
-  const cand = roomSigns(room); const s = o.sign || pick(r, cand).id; const sw = Math.min(bw - 0.36, 7.4), sh = Math.min(1.15, Math.max(0.68, sw / 6.54)); sign(k, s, w, c, h + 0.18 + sh / 2, 0.06, sw, sh, 0.24, 1.1);
-  B(k, room === 7 || room === 4 || room === 3 ? 't:stripW' : 't:strip', w, c, h + 0.03, 0.34, bw - 0.8, 0.04, 0.05); { const [x, z] = at(w, c, 0.9); light(x, 1.7, z, w.nx, 0, w.nz, (bw - 0.4) * h, [[0.75, 0.78, 0.76], [0.8, 0.72, 0.66], [0.6, 0.58, 0.54], [0.8, 0.5, 0.26], [0.85, 0.42, 0.22], [0.9, 0.42, 0.8], [0.8, 0.7, 0.58], [0.85, 0.48, 0.22]][room], 1.0, 0); }
+  const h = SHOP_H, c = u0 + bw / 2, seed = (r() * 250) | 0; const pm = o.pier || pick(r, ['t:tile', 't:tileD', 't:dark', 't:stone', 't:alu', 't:tileB']); const op = Math.min(bw - 0.3, 5.8), ps = (bw - op) / 2 + 0.02;
+  for (const q of [0, 1]) B(k, pm, w, q ? u0 + bw - ps / 2 : u0 + ps / 2, g / 2, 0.12, ps, g, 0.28); B(k, 't:dark', w, c, h + 0.09, 0.2, bw - 0.3, 0.14, 0.36); B(k, 't:stone', w, c, 0.06, 0.2, bw - 0.1, 0.14, 0.4);
+  const cand = roomSigns(room); let s = o.sign || pick(r, cand).id; if (s === 'H28' && bw > 3.6) s = ['H10', 'H26', 'H17', 'H29', 'H31', 'H4'][seed % 6]; /* a lottery booth is never a whole shop */ W.shops.push({ w, u0, bw, op, h, g, sign: s, room, seed, poly: CUR, bid: CURID }); const sw = Math.min(bw - 0.36, 7.4), sh = Math.min(g < 3.5 ? 0.62 : 1.15, Math.max(0.6, sw / 6.54)); sign(k, s, w, c, h + 0.18 + sh / 2, 0.06, sw, sh, 0.24, 1.1);
+  B(k, room === 7 || room === 4 || room === 3 ? 't:stripW' : 't:strip', w, c, h + 0.03, 0.34, bw - 0.8, 0.04, 0.05); { const [x, z] = at(w, c, 0.9); light(x, 1.7, z, w.nx, 0, w.nz, (bw - 0.4) * h * 1.15, [[0.75, 0.78, 0.76], [0.8, 0.72, 0.66], [0.6, 0.58, 0.54], [0.8, 0.5, 0.26], [0.85, 0.42, 0.22], [0.9, 0.42, 0.8], [0.8, 0.7, 0.58], [0.85, 0.48, 0.22]][room], 1.0, 0); }
   if (r() < 0.36) { const a = pick(r, ['t:aw0', 't:aw1', 't:aw2', 't:aw3']); BP(k, a, w, c, h - 0.05, 0.75, bw - 0.5, 0.05, 1.35, 22); B(k, a, w, c, h - 0.42, 1.36, bw - 0.5, 0.26, 0.03); }
-  if (r() < 0.55) { const [x, z] = at(w, u0 + 0.5 + r() * (bw - 1), 1.0 + r() * 0.35); put('aboard', x, 0, z, w.yaw + (r() - 0.5) * 30, 1, (r() * 26) | 0); }
-  if (r() < 0.3) { const [x, z] = at(w, u0 + 0.45, 0.62); put('planter', x, 0, z, w.yaw, 0.9 + r() * 0.3); }
+  if (r() < 0.55) { const e = r(), [x, z] = at(w, e < 0.5 ? u0 + 0.35 + e * 0.5 : u0 + bw - 0.35 - (e - 0.5) * 0.5, 0.75 + r() * 0.35); put('aboard', x, 0, z, w.yaw + (r() - 0.5) * 30, 1, (r() * 26) | 0); }
+  if (r() < 0.3) { const [x, z] = at(w, u0 + 0.2, 0.6); put('planter', x, 0, z, w.yaw, 0.9 + r() * 0.3); }
   if ((room === 7 || room === 4) && r() < 0.8) for (let i = 0; i < 3; i++) { const [x, z] = at(w, u0 + bw * (0.25 + 0.25 * i), 0.62); put('lantern', x, h - 0.42, z, w.yaw); }
 }
 
@@ -77,7 +79,7 @@ function roofKit(k, b, r, H) {
   if (rad > 2.4) { const s = Math.min(rad * 1.1, 6), a = Math.atan2(b.p[1][1] - b.p[0][1], b.p[1][0] - b.p[0][0]) * 57.3; k.box('t:conc', cx, H + 1.5, cz, s, 3.0, s * 0.7, a); k.box('t:roof', cx, H + 3.06, cz, s + 0.2, 0.12, s * 0.7 + 0.2, a); if (r() < 0.55) { k.cyl('t:white', cx + s * 0.1, H + 4.4, cz, 0.95, 1.9, 0, 0, 14); for (const q of [[-0.6, -0.6], [0.6, -0.6], [0.6, 0.6], [-0.6, 0.6]]) k.box('t:steel', cx + s * 0.1 + q[0], H + 3.3, cz + q[1], 0.08, 0.6, 0.08); } k.cyl('t:steel', cx - s * 0.3, H + 5, cz, 0.04, 4, 0, 0, 6); if (b.h > 25) k.cyl('t:obst', cx - s * 0.3, H + 7, cz, 0.09, 0.2, 0, 0, 6); }
   for (let i = 0; i < Math.min(9, b.a / 60); i++) { const a = r() * 6.28, d = rad * (0.75 + r() * 0.5); const x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d; if (inside(b.i || b.p, x, z)) put('chiller', x, H + 0.05, z, r() * 4 * 90, 0.8 + r() * 0.5); }
 }
-function mass(k, b, H, info) { k.raw(`mass = extrude2d(${poly(b.p)}, 0, ${f(H)}) | mat("f:${b.id}", color=(0.6,0.6,0.6), roughness=0.6)`); setWalls(b.id, { p: b.p, H, ...info }); }
+function mass(k, b, H, info) { within(b.p, b.id); k.raw(`mass = extrude2d(${poly(b.p)}, 0, ${f(H)}) | mat("f:${b.id}", color=(0.6,0.6,0.6), roughness=0.6)`); setWalls(b.id, { p: b.p, H, ...info }); }
 
 function tenant(b) {
   const r = rng(b.id % 100003), k = NEW('b' + b.id), H = b.h, fh = 3.45; const st = b.a > 700 && r() < 0.6 ? pick(r, [3, 2, 6, 9]) : pick(r, STYLES_T); const tint = pick(r, TINT); const walls = b.p.map((_, i) => wallOf(b, i)); const near = b.e.map((e) => e[1]); const g = H < 8 ? 3.3 : 4.1;
@@ -168,7 +170,7 @@ function towers() {
   const r = rng(4242); let n = 0; for (let i = 0; i < 900 && n < 300; i++) { const a = r() * 6.283, d = 190 + Math.pow(r(), 0.7) * 430, x = -40 + Math.cos(a) * d, z = -10 + Math.sin(a) * d; if (x > -232 && x < 146 && z > -214 && z < 194) continue; if (T.some((t) => Math.hypot(t[0] - x, t[1] - z) < 46)) continue; if (Math.abs(x - 80) < 20 && z < 0) continue; const w = 12 + r() * 16, dd = 10 + r() * 14, h = 9 + Math.pow(r(), 2.2) * 42, an = r() * 90, c = Math.cos(an / 57.3), s = Math.sin(an / 57.3), p = [[-w / 2, -dd / 2], [w / 2, -dd / 2], [w / 2, dd / 2], [-w / 2, dd / 2]].map(([u, v]) => [x + u * c - v * s, z + u * s + v * c]); const id = 9200 + n; k.raw(`c${n} = extrude2d(${poly(p)}, 0, ${f(h)}) | mat("f:${id}", color=(0.6,0.6,0.6), roughness=0.6)`); const st = pick(r, [1, 2, 7, 9, 3, 1]); setWalls(id, { p, H: h, st: [st, st, st, st], tint: pick(r, TINT), g: [0, 0, 0, 0], seed: r() }); k.box('t:conc', x, h + 1.2, z, w * 0.4, 2.4, dd * 0.4, an); n++; } flush(k);
 }
 function station() {
-  const p = D.extra.station, k = NEW('station'), H = 15.5, r = rng(1885); k.raw(`stn = extrude2d(${poly(p)}, 0, ${H}) | mat("f:9010", color=(0.6,0.6,0.6), roughness=0.6)`); setWalls(9010, { p, H, st: p.map(() => 11), tint: [0.84, 0.84, 0.83], g: p.map(() => 0), seed: 0.77 }); const b = { p }; const ws = p.map((_, i) => wallOf(b, i));
+  const p = D.extra.station, k = NEW('station'), H = 15.5, r = rng(1885); within(p, 9010); k.raw(`stn = extrude2d(${poly(p)}, 0, ${H}) | mat("f:9010", color=(0.6,0.6,0.6), roughness=0.6)`); setWalls(9010, { p, H, st: p.map(() => 11), tint: [0.84, 0.84, 0.83], g: p.map(() => 0), seed: 0.77 }); const b = { p }; const ws = p.map((_, i) => wallOf(b, i));
   ws.forEach((w) => { B(k, 't:white', w, w.len / 2, H + 0.5, 0.1, w.len + 0.2, 1.4, 0.5); });
   // Hachiko exit: deep canopy, JR band, bright concourse
   const west = ws.filter((w) => w.nx < -0.9 && w.len > 10); const ex = west[0]; for (const w of west) { const n = Math.max(1, Math.round(w.len / 4.6)); for (let j = 0; j < n; j++) { const c = ((j + 0.5) * w.len) / n; B(k, fac(k, `w:0:${200 + j}`), w, c, 2.3, 0.08, w.len / n - 0.4, 4.4, 0.16); C(k, 't:alu', w, (j * w.len) / n, 2.6, 2.6, 0.22, 5.2, 14); } B(k, 't:white', w, w.len / 2, 5.55, 1.6, w.len, 0.7, 3.4); B(k, 't:jr', w, w.len / 2, 5.36, 3.32, w.len, 0.26, 0.06); B(k, 't:strip', w, w.len / 2, 5.17, 1.6, w.len - 0.6, 0.05, 0.3); { const [x, z] = at(w, w.len / 2, 3); light(x, 4.6, z, w.nx, -0.6, w.nz, w.len * 1.5, [1, 0.97, 0.9], 1.6, 0); } }
@@ -183,7 +185,7 @@ function station() {
 /* ------------------------------------------------------------------ JR viaduct + Yamanote alignment */
 export const TRACK = [[59.7, 60], [58.5, 41.9], [56.6, 20.2], [54.9, -11.2], [56.0, -37.7], [58.7, -71.1], [62.0, -110.8], [68.1, -196], [74, -290]];
 function viaduct() {
-  const k = NEW('viaduct'), r = rng(8); const v = D.extra.viaduct; k.raw(`vd = extrude2d(${poly(v)}, 0, 5.0) | mat("t:concD", color=(0.4,0.4,0.39), roughness=0.9)`); const deck = [[50.6, 16.5], [81.5, 14.2], [81.5, -9.5], ...v.slice(2, 6), ...v.slice(6), [50.6, -9.5]]; k.raw(`dk = extrude2d(${poly(deck)}, 5.0, 6.2) | mat("t:conc", color=(0.6,0.59,0.57), roughness=0.86)`);
+  const k = NEW('viaduct'), r = rng(8); const v = D.extra.viaduct; within(v, 9020); k.raw(`vd = extrude2d(${poly(v)}, 0, 5.0) | mat("t:concD", color=(0.4,0.4,0.39), roughness=0.9)`); const deck = [[50.6, 16.5], [81.5, 14.2], [81.5, -9.5], ...v.slice(2, 6), ...v.slice(6), [50.6, -9.5]]; k.raw(`dk = extrude2d(${poly(deck)}, 5.0, 6.2) | mat("t:conc", color=(0.6,0.59,0.57), roughness=0.86)`);
   // steel girders over Miyamasuzaka / the scramble approach
   for (const x of [50.7, 58, 66, 74, 81.4]) { k.box('t:girder', x, 5.2, 3, 0.4, 2.1, 26, 0); for (let z = -9; z < 16; z += 2.2) k.box('t:girder', x, 5.2, z, 0.62, 2.0, 0.1); } for (const z of [-9.8, 15.2]) for (const x of [52, 60, 68, 76]) { k.cyl('t:girder', x, 2.2, z, 0.42, 4.4, 0, 0, 14); W.solids.push([x, z, 0.55]); }
   const wn = wall(50.3, -9, 50.3, 16, -1, 0); const wL = wall(50.3, 16, 50.3, -9, -1, 0); void wn; B(k, 't:yellow', wL, 12.5, 4.35, 0.12, 13, 0.34, 0.08); sign(k, 'H22', wL, 18, 5.4, 0.1, 6, 0.92, 0.1, 0.8);

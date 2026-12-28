@@ -1,0 +1,1 @@
+import sys; sys.path.insert(0,'/tmp/claude-0/s/339932951451/scratchpad/shop'); import protos as p,kit; p.build(); print(len(p.PROTO)); print({k:(len(v[0][5]),len(v[1][5])) for k,v in p.PROTO.items()})

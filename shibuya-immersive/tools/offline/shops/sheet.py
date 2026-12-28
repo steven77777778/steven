@@ -1,0 +1,14 @@
+# contact sheet of simplified scans: sheet.py <page> <pages> <lod> (bpy)
+import bpy,sys,json,math; import numpy as np; S='/tmp/claude-0/s/339932951451/scratchpad/shop/'; pg,np_,lod=[int(x) for x in sys.argv[1:4]]; X=json.load(open(S+'scan/index.json')); import os; ks=[k for k in X if os.path.exists(S+f'scan/{k}.lod0')]; n=math.ceil(len(ks)/np_); ks=ks[pg*n:pg*n+n]
+bpy.ops.wm.read_factory_settings(use_empty=True); import addon_utils; addon_utils.enable('cycles'); sc=bpy.context.scene; sc.render.engine='CYCLES'; sc.cycles.samples=12; sc.cycles.use_denoising=True; sc.render.threads_mode='FIXED'; sc.render.threads=2; C=8; rows=math.ceil(len(ks)/C); sc.render.resolution_x=1600; sc.render.resolution_y=int(1600*rows/C); w=bpy.data.worlds.new('w'); sc.world=w; w.use_nodes=True; w.node_tree.nodes['Background'].inputs[0].default_value=(.8,.85,.9,1)
+for i,k in enumerate(ks):
+    P=np.fromfile(S+f'scan/{k}.pos','f4').reshape(-1,3); A=np.fromfile(S+f'scan/{k}.att','f4').reshape(-1,6); T=np.fromfile(S+f'scan/{k}.lod{lod}','u4').reshape(-1,3); s=.62/max(X[k]['size']); Q=np.stack([P[:,0],-P[:,2],P[:,1]],1)*s; c=(Q.max(0)+Q.min(0))/2; me=bpy.data.meshes.new(k); me.from_pydata((Q-c).tolist(),[],T.tolist()); uv=me.uv_layers.new(); L=T.ravel(); U=A[L,3:5].copy(); U[:,1]=1-U[:,1]; uv.data.foreach_set('uv',U.astype('f4').ravel()); mi=A[T[:,0],5].astype('i4'); 
+    for q in X[k]['mats']:
+        m=bpy.data.materials.new('m'); m.use_nodes=True; nt=m.node_tree; b=nt.nodes['Principled BSDF']; b.inputs['Roughness'].default_value=.6
+        if q[0]:
+            im=nt.nodes.new('ShaderNodeTexImage'); im.image=bpy.data.images.load((f'/home/user/kevinzakka/mujoco_scanned_objects/models/{k}/' if X[k]['src']=='gso' else S+f'ph/{k}/')+q[0]); nt.links.new(im.outputs[0],b.inputs[0]); 
+            if q[3]!='OPAQUE': nt.links.new(im.outputs[1],b.inputs['Alpha'])
+        me.materials.append(m)
+    me.polygons.foreach_set('material_index',mi); me.shade_smooth(); me.normals_split_custom_set_from_vertices(np.stack([A[:,0],-A[:,2],A[:,1]],1).tolist()); o=bpy.data.objects.new(k,me); sc.collection.objects.link(o); o.location=(i%C,0,-(i//C)); o.rotation_euler=(math.radians(14),0,math.radians(-30))
+    t=bpy.data.curves.new('t','FONT'); t.body=str(ks.index(k)+pg*n)+' '+k[:20]; t.size=.075; q=bpy.data.objects.new('t',t); q.rotation_euler=(math.pi/2,0,0); q.location=(i%C-.45,-1,-(i//C)-.46); sc.collection.objects.link(q)
+cam=bpy.data.cameras.new('c'); cam.type='ORTHO'; cam.ortho_scale=C; co=bpy.data.objects.new('c',cam); co.location=((C-1)/2,-12,-(rows-1)/2); co.rotation_euler=(math.pi/2,0,0); sc.collection.objects.link(co); sc.camera=co; l=bpy.data.lights.new('s','SUN'); l.energy=2.5; lo=bpy.data.objects.new('s',l); lo.rotation_euler=(math.radians(50),0,math.radians(30)); sc.collection.objects.link(lo); sc.view_settings.view_transform='Standard'; sc.render.filepath=S+f'out/scan{pg}_{lod}.png'; bpy.ops.render.render(write_still=True)

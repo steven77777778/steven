@@ -1,0 +1,12 @@
+# bakes sky visibility per vertex with the wheels in place and the road below: ao.py cars...
+import sys,json,math; import numpy as np, bpy; S='/tmp/claude-0/s/339932951451/scratchpad/cars/lod/'
+def mesh(k):
+    P=np.fromfile(S+k+'.pos','f4').reshape(-1,3)[np.fromfile(S+k+'.keep','u4')]; r=json.load(open(S+k+'.lod.json'))['o'][0]; T=np.fromfile(S+k+'.ix','u4')[r[0]:r[0]+r[1]].reshape(-1,3); m=bpy.data.meshes.new(k); Q=np.stack([P[:,0],-P[:,2],P[:,1]],1); m.vertices.add(len(Q)); m.vertices.foreach_set('co',Q.astype('f4').ravel()); m.loops.add(T.size); m.loops.foreach_set('vertex_index',T.ravel().astype('i4')); m.polygons.add(len(T)); m.polygons.foreach_set('loop_start',np.arange(0,T.size,3,dtype='i4')); m.update(); m.shade_smooth(); N=np.fromfile(S+k+'.att','f4').reshape(-1,4)[np.fromfile(S+k+'.keep','u4'),:3]; N=np.stack([N[:,0],-N[:,2],N[:,1]],1); m.normals_split_custom_set_from_vertices(N.astype('f4').tolist()); return m
+for k in sys.argv[1:]:
+    bpy.ops.wm.read_factory_settings(use_empty=True); import addon_utils; addon_utils.enable('cycles'); sc=bpy.context.scene; sc.render.engine='CYCLES'; sc.cycles.device='CPU'; sc.cycles.samples=96; sc.render.threads_mode='FIXED'; sc.render.threads=2; w=bpy.data.worlds.new('w'); sc.world=w; w.light_settings.distance=6.
+    meta=json.load(open(S+k+'.json')); mt=bpy.data.materials.new('m'); mt.use_nodes=True; o=bpy.data.objects.new('car',mesh(k)); wm=mesh(k+'_w'); wm.materials.append(mt); o.data.materials.append(mt); sc.collection.objects.link(o); ws=[]
+    for x in meta['wh']:
+        for s in(1,-1): q=bpy.data.objects.new('w',wm if (x,s)!=(meta['wh'][0],1) else wm.copy()); sc.collection.objects.link(q); q.location=(x,-s*(meta['W']/2-meta['inset']),meta['R']); q.rotation_euler=(0,0,0 if s>0 else math.pi); ws.append(q)
+    g=bpy.data.meshes.new('g'); g.from_pydata([(-20,-20,0),(20,-20,0),(20,20,0),(-20,20,0)],[],[(0,1,2,3)]); sc.collection.objects.link(bpy.data.objects.new('g',g))
+    for ob,name in((o,k),(ws[0],k+'_w')):
+        a=ob.data.color_attributes.new('ao','FLOAT_COLOR','POINT'); ob.data.color_attributes.active_color=a; bpy.ops.object.select_all(action='DESELECT'); ob.select_set(True); bpy.context.view_layer.objects.active=ob; bpy.ops.object.bake(type='AO',target='VERTEX_COLORS'); v=np.empty(len(ob.data.vertices)*4,'f4'); ob.data.color_attributes['ao'].data.foreach_get('color',v); v=v.reshape(-1,4)[:,0]; v.astype('f4').tofile(S+name+'.ao'); print('AO',name,len(v),round(float(v.mean()),3),flush=True)
