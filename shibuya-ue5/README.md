@@ -6,6 +6,7 @@ Unreal Engine 5.8 的匯入腳本、專案設定和交接說明（`CLAUDE.md`）
 
 ```
 cd shibuya-immersive
+npm install
 node tools/ue/lights.mjs lights.json
 python tools/ue/export.py . lights.json ../shibuya-ue5/SourceAssets     # 需要 numpy、Pillow
 ```
