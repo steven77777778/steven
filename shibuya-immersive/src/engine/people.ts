@@ -5,7 +5,7 @@ import { loadPak, dropPak } from './pak';
 import { TexArray, trimEncoder } from './gputex';
 /* Skinned people. Meshes, 2K scans and motion capture come from data packs (see tools/people). One GPU pass blends every pose into a palette
  * texture, the vertex stage then skins thousands of vertices per person from it and knows last frame's palette for exact motion vectors. */
-export const SLOTS = 900, BONES = 52, TEX = 16;
+export const SLOTS = 1340, BONES = 52, TEX = 16;
 export const L_HAND = 9, R_HAND = 28, HEAD = 5, CHEST = 3;
 export interface Clip { k: string; f: number; n: string; s: number; c: number; fps: number; v: number; pp: number }
 export interface CharInfo { id: string; f: number; nv: number; lod: [number, number][]; top: number; bot: number; op: number; hair: number[][][] }
@@ -107,7 +107,7 @@ export class People {
       /* inside a shop the lamps of the room take over from the street */
       fLights: `if(vI12.w>.5){ vec3 n=normalize((vec4(geometryNormal,0.)*viewMatrix).xyz); vec3 l=vI12.rgb*uShK; float d=vI12.w-1.; irradiance+=PI*l*(1.12+.42*n.y)+d*PI*(uSkyHor*.55+uBounce*.6); radiance+=l*(.7+.9*smoothstep(.2,.9,reflect(-Vw,n).y)); } else {${LIGHTS}}`,
       /* skin lets light creep past the terminator, reddest where the ray travels furthest */
-      fGlobal: 'float gSkin=0.,gHair=0.,gCloth=0.;', fSwap: [['vec3 irradiance = dotNL * directLight.color;', 'float nlR=dot(geometryNormal,directLight.direction); vec3 wr=vec3(.34,.13,.07)*gSkin; vec3 irradiance=mix(vec3(dotNL),max(vec3(0.),(nlR+wr)/(1.+wr)),gSkin)*directLight.color;']],
+      fGlobal: 'float gSkin=0.,gHair=0.,gCloth=0.;', fSwap: [['vec3 irradiance = dotNL * directLight.color;', 'float nlR=dot(geometryNormal,directLight.direction); vec3 wr=vec3(.34,.13,.07)*gSkin; vec3 irradiance=mix(vec3(dotNL*smoothstep(-.02,.26,nlR)),max(vec3(0.),(nlR+wr)/(1.+wr)),gSkin)*directLight.color; /* hides the facets where the light grazes */']],
     });
   }
   dispose() { for (const t of this.pal) t.dispose(); for (const t of [this.col, this.nrm, this.msk, this.op]) t?.dispose(); this.inst.dispose(); this.q.dispose(); }

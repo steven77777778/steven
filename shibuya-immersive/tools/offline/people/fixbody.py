@@ -16,7 +16,7 @@ for f in sorted(glob.glob(S+'ppl/out/*a_bc.png')):
         sk=(ring&~cl[s]&(m[s][...,2]>110)).sum()/ring.sum()
         if sk>.8: bad[s]|=ni.binary_dilation(b,iterations=5)
     small=bad&(cl|True); bad=np.zeros((n,n),bool)
-    TAT={'f06':(.2,.3,.36,.47),'m07':(.05,.68,.21,.86)}
+    TAT={'m07':(.05,.68,.21,.86)}
     if k in TAT: # tattoos: everything that is not skin inside the box
         x0,y0,x1,y1=(int(q*n) for q in TAT[k]); b=np.zeros((n,n),bool); b[y0:y1,x0:x1]=ni.binary_dilation(cl[y0:y1,x0:x1],iterations=3); bad=ni.binary_dilation(b,iterations=7)&(cov>0)
     m[small,1]=m[small,0]=0

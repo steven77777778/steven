@@ -4,13 +4,13 @@ import type { Nav } from './nav';
 import type { Signals } from './traffic';
 import { People, SLOTS, TEX, M_RIGHT, M_LEFT, M_HEAD, type Clip } from './people';
 import { Carry } from './carry';
-export const CAP = 460; const WALK = 0, WAIT = 1, LINGER = 2;
+export const CAP = 900; const WALK = 0, WAIT = 1, LINGER = 2;
 /* linear dyes; clothes keep the folds and stitching of the scan and only change pigment */
 const TOPS: number[][] = [[0.012, 0.012, 0.014], [0.012, 0.012, 0.014], [0.028, 0.03, 0.036], [0.62, 0.61, 0.58], [0.7, 0.69, 0.67], [0.2, 0.2, 0.21], [0.014, 0.022, 0.06], [0.42, 0.33, 0.23], [0.075, 0.09, 0.06], [0.16, 0.022, 0.028], [0.3, 0.4, 0.56], [0.55, 0.36, 0.38], [0.24, 0.15, 0.09], [0.42, 0.26, 0.05], [0.035, 0.09, 0.075], [0.28, 0.25, 0.36]];
 const BOTS: number[][] = [[0.011, 0.011, 0.013], [0.011, 0.011, 0.013], [0.022, 0.032, 0.07], [0.045, 0.075, 0.14], [0.17, 0.24, 0.35], [0.18, 0.16, 0.13], [0.36, 0.31, 0.24], [0.05, 0.05, 0.055], [0.5, 0.48, 0.44], [0.055, 0.05, 0.035]];
-const SUIT = new Set(['f01', 'f02', 'f03', 'f04', 'm13', 'm14', 'm15']), UNIFORM = new Set(['f04']);
+const SUIT = new Set(['f01', 'f02', 'f03', 'f04', 'm13', 'm14', 'm15']), UNIFORM = new Set(['f04', 'm17']);
 /** bodies whose hair or build is rare in a Tokyo street appear seldom */
-const RARE = new Set(['f08', 'f14', 'm02', 'm17', 'm09']), DARK = new Set(['f08', 'f10', 'f14', 'f05']);
+const RARE = new Set(['f14', 'm03', 'm10', 'm11']), DARK = new Set(['f08', 'f10', 'f14', 'f05']);
 const lum = (L: number) => Math.max(0.012, ((L + 16) / 116) ** 3);
 /** routing fields + social forces on the CPU, motion-captured bodies on the GPU */
 export class Crowd {

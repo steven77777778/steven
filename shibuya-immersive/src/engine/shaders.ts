@@ -71,14 +71,16 @@ const PCSS = /* glsl */ `
  float shibPCSS(sampler2D m,vec2 size,vec3 c){
   int k=c.x<.5?0:1; mat4 M=sunShadowMatrix[k];
   vec3 pm=vec3(length(vec3(M[0][0],M[1][0],M[2][0])),length(vec3(M[0][1],M[1][1],M[2][1])),length(vec3(M[0][2],M[1][2],M[2][2]))); // atlas uv and depth per metre
+  // slope of the receiver in the light's view, so that a surface the sun only grazes does not count as its own occluder
+  vec3 da=dFdx(c),db=dFdy(c); float dt=da.x*db.y-da.y*db.x; vec2 g=vec2(da.z*db.y-db.z*da.y,db.z*da.x-da.z*db.x); g=abs(dt)>1e-14&&max(abs(da.x),abs(db.x))<.05?g/dt:vec2(0.); g*=pm.xy/pm.z; float gl=length(g); g*=min(1.,5./max(gl,1e-4)); g*=pm.z; float sb=.012+.02*min(gl,5.); // depth per metre across, residual bias
   vec2 tx=vec2(.5,1.)/size; vec4 tile=vec4(float(k)*.5+tx.x,tx.y,float(k)*.5+.5-tx.x,1.-tx.y);
   float phi=fract(52.9829189*fract(dot(gl_FragCoord.xy+5.588238*uJit,vec2(.06711056,.00583715))))*6.2831853;
   float sum=0.,cnt=0.; float R=min(.9,uSunSize*22.);
   for(int i=0;i<8;i++){vec2 o=i==0?vec2(0.):shDisk(i-1,7,phi)*R; // the centre tap keeps shadows thinner than the disk spacing (arms, heads) from dropping out
-   float d=textureLod(m,clamp(c.xy+o*pm.xy,tile.xy,tile.zw),0.).r;float z=c.z-length(o)*.35*pm.z;if(d<z){sum+=d;cnt+=1.;}}
+   float d=textureLod(m,clamp(c.xy+o*pm.xy,tile.xy,tile.zw),0.).r;float z=c.z+dot(g,o)-(sb+length(o)*.12)*pm.z;if(d<z){sum+=d;cnt+=1.;}}
   if(cnt<.5)return 1.; if(cnt>7.5)return 0.; // fully lit or fully covered: only the penumbra pays for the second pass
   float dist=max(0.,(c.z-sum/cnt)/pm.z); float w=clamp(dist*uSunSize,1.1*tx.y/pm.y,.8);
-  float s=0.; int N=k==0?16:11; for(int i=0;i<16;i++){if(i>=N)break;vec2 o=shDisk(i,N,phi+1.7)*w;float d=textureLod(m,clamp(c.xy+o*pm.xy,tile.xy,tile.zw),0.).r;s+=step(c.z-length(o)*.35*pm.z,d);}
+  float s=0.; int N=k==0?16:11; for(int i=0;i<16;i++){if(i>=N)break;vec2 o=shDisk(i,N,phi+1.7)*w;float d=textureLod(m,clamp(c.xy+o*pm.xy,tile.xy,tile.zw),0.).r;s+=step(c.z+dot(g,o)-(sb+length(o)*.12)*pm.z,d);}
   return s/float(N); }
 #endif
 `;

@@ -1,6 +1,6 @@
 // node sculta/build.mjs  ->  src/assets/world.bin.gz   (all geometry evaluated by sculta-3d, see engine.mjs)
 import fs from 'node:fs'; import zlib from 'node:zlib';
-import { stats } from './lib/engine.mjs'; import { city, D, SIG, ADS, TRIM, TRACK } from './city.mjs'; import { props } from './props.mjs'; import { bake } from './lib/light.mjs'; import { dig, cutter, shutter } from './shops.mjs'; import { relief, h11 } from './lib/relief.mjs';
+import { stats } from './lib/engine.mjs'; import { city, D, SIG, ADS, TRIM, TRACK } from './city.mjs'; import { props } from './props.mjs'; import { bake } from './lib/light.mjs'; import { dig, cutter, shutter, posters } from './shops.mjs'; import { relief, h11 } from './lib/relief.mjs';
 const t0 = Date.now(); console.log('[sculta] city'); const W = city(); console.log('[sculta] prototypes'); const P = props();
 
 /* ---------- mesh accumulators ---------- */
@@ -33,6 +33,7 @@ function route(p, key) {
   throw new Error('unrouted material ' + n);
 }
 const dug = dig(W.shops), cut = cutter(W.shops); for (const q of W.parts) { if (q.pos.length < 9) continue; const m = q.mat.name, p = m[0] === 'f' && m[1] === ':' || m === 't:concD' || m === 't:conc' ? cut(q) : q; if (p.idx.length) route(p, chunk(p)); }
+for (const s of W.shops) for (const p of posters(s)) route(p, chunk(p));
 { const cols = [[0.62, 0.63, 0.63], [0.45, 0.48, 0.5], [0.72, 0.7, 0.64], [0.3, 0.34, 0.36], [0.55, 0.5, 0.42]]; let i = 0; for (const s of W.shops) if (!s.d) { const p = shutter(s), a = [[...cols[i++ % 5].map(b8), 255], [b8(0.42), b8(0.5), 0, 0]]; emit(mesh('trim', chunk(p)), p, p.idx, () => a); } console.log('[shops]', dug.length, 'open,', i, 'shutters'); }
 for (const [k, l] of Object.entries(P)) for (const p of l) route(p, '@' + k);
 

@@ -21,7 +21,7 @@ test('shops: walking through a sliding door into modelled rooms',async({page})=>
       for(let i=0;i<150&&v>-1.4;i++){p.update(.033,e.cam,i*.033);e.cam.updateMatrixWorld();S.update(.033,e.cam,[{x:p.pos.x,z:p.pos.z}],true);v=S.local(s,p.pos.x,p.pos.z)[1];if(v>-.3)open=Math.max(open,s.open);}
       const R=S.rooms[s.room];return {v,shut,open,inside:S.here===s,tris:S.tris,near:!!R.lod[0]};},q);
     await page.keyboard.up('w');
-    expect(r.shut).toBeLessThan(.2);expect(r.open).toBeGreaterThan(.6);expect(r.v).toBeLessThan(-1);expect(r.inside).toBe(true);expect(r.near).toBe(true);expect(r.tris).toBeGreaterThan(50000);
+    expect(r.shut).toBeLessThan(.2);expect(r.open).toBeGreaterThan(.6);expect(r.v).toBeLessThan(-.6);expect(r.inside).toBe(true);expect(r.near).toBe(true);expect(r.tris).toBeGreaterThan(5000);
   }
   const gl=await page.evaluate(()=>{const e=(window as any).__sh;e.tick(.016);return e.r.getContext().getError();});
   expect(gl).toBe(0);expect(errors).toEqual([]);

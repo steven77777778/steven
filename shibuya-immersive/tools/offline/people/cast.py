@@ -3,7 +3,7 @@ M8,M24,M17,M25,M20,M5='Business_Male_02','Male_Adult_10','Male_Adult_09','Busine
 F13,F3,F16,F11,F12,F9='Sports_Female_02','Female_Adult_03','Business_Female_03','Female_Adult_11','Female_Adult_12','Female_Adult_09'
 B={ # id: body, flags (which bare skin the body sheet shows)
  'f01':('Business_Female_01',{}),'f02':('Business_Female_03',dict(legs=.6)),'f03':('Business_Female_04',dict(chest=1.2)),'f04':('Chef_Female_01',dict(keep=[(0,0,1,.18),(.62,.68,1,1)])),
- 'f05':('Female_Adult_02',dict(legs=.6,keep=[(.13,.66,.21,.8)])),'f06':('Female_Adult_03',dict(arms=1,chest=1.2,longhair=1)),'f07':('Female_Adult_05',dict(longhair=1)),'f08':('Female_Adult_07',dict(chest=1.2)),'f09':('Female_Adult_08',dict(arms=1,longhair=1)),
+ 'f05':('Female_Adult_02',dict(legs=.6,keep=[(.13,.66,.21,.8)])),'f06':('Female_Adult_03',dict(arms=1,tattoo=(510,725,695,928),chest=1.2,longhair=1)),'f07':('Female_Adult_05',dict(longhair=1)),'f08':('Female_Adult_07',dict(chest=1.2)),'f09':('Female_Adult_08',dict(arms=1,longhair=1)),
  'f10':('Female_Adult_09',dict(chest=1.2)),'f11':('Female_Adult_11',dict(legs=.6,chest=1.2,keep=[(0,0,.2,.08),(.4,0,.6,.08),(.8,0,1,.08)])),'f12':('Female_Adult_12',dict(legs=.6,chest=1.2,bangs=1,keep=[(.26,.75,.42,.9)])),'f13':('Female_Adult_14',dict(chest=1.3)),
  'f14':('Female_Adult_15',dict(legs=.6,chest=1.2)),'f15':('Sports_Female_02',dict(arms=1,chest=1.2)),
  'm01':('Male_Adult_01',dict(arms=1,legs=.6)),'m02':('Male_Adult_02',{}),'m03':('Male_Adult_03',{}),'m04':('Male_Adult_06',dict(arms=1)),'m05':('Male_Adult_07',{}),'m06':('Male_Adult_08',dict(arms=1)),'m07':('Male_Adult_09',dict(arms=1,longhair=0)),'m08':('Male_Adult_10',{}),
@@ -22,8 +22,12 @@ def cast():
             else:
                 P=[[(M8,1,j)],[(M24,1,j)],[(M17,1,j)],[(M8,.5,0),(M24,.5,1)],[(M8,.55,1),(M17,.45,0)],[(M24,.55,0),(M17,.45,1)],[(M8,.7,0),(M20,.3,j)],[(M24,.7,1),(M25,.3,j)]]
                 src=P[(i*2+j*3)%8]; hair=R.choice(['black','black','soft','soft','dark','dark','brown' if j else 'black','ash' if j else 'soft'])
-                if k in OLD: src=[(M8 if j else M17,.6,j),(b,.4,0)]; hair=['grey','soft'][j] if k!='m17' else 'grey'
+                if k in OLD: src=[({'m03':M24,'m10':M17,'m11':M8,'m17':M24}[k] if not j else {'m03':M8,'m10':M24,'m11':M17,'m17':M8}[k],.9,j),(b,.1,0)]; hair=['grey','black'][j] if k!='m17' else 'grey'; m['bridge']-=.0012; m['tip']-=.0008; m['brow']-=.0012  # only the age lines of the original face are kept
             C[k+v]=dict(f,body=b,src=src,tone=tone,hair=hair,m=m,make=R.uniform(.3,1) if fem else 0,share=v=='b')
+    for k in ('f05','f08','f10','f14','m06','m01','m04','m09'): C[k+'a']['hair']='black'; C[k+'b']['hair']='soft'
+    for k in ('f08','f14','f10','f05'):
+        for v in 'ab': C[k+v]['tone']='f2'; C[k+v]['clear']=1
+    C['f13a']['hair']='soft'; C['f13b']['hair']='dark'; C['m03a']['hair']='soft'
     C['f04a']['hair']='black'; C['f04b']['hair']='soft'; C['f12a'].update(hair='brown'); C['m07b'].update(hair='dark')
     return C
 CAST=cast()
