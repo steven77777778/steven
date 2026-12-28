@@ -10,7 +10,7 @@ const P = {
   sakura: { cloud: 0.3, turb: 2.4, sun: 0.9, wet: 0.1, puddle: 0.06, rain: 0, snow: 0, snowfall: 0, petals: 1, leaves: 0, wind: 0.75, decl: 6, fog: 0.0017, lr: 0.16, lg: 0.27, lb: 0.06, ld: 1, l2r: 0.2, l2g: 0.31, l2b: 0.08, bloom: 1, warm: 0.15 },
   rain: { cloud: 0.98, turb: 3, sun: 0.06, wet: 1, puddle: 1, rain: 1, snow: 0, snowfall: 0, petals: 0, leaves: 0, wind: 0.5, decl: 23, fog: 0.0031, lr: 0.05, lg: 0.13, lb: 0.025, ld: 1, l2r: 0.08, l2g: 0.18, l2b: 0.03, bloom: 0, warm: 0 },
   maple: { cloud: 0.24, turb: 2.2, sun: 0.95, wet: 0.14, puddle: 0.12, rain: 0, snow: 0, snowfall: 0, petals: 0, leaves: 1, wind: 0.55, decl: -15, fog: 0.0014, lr: 0.5, lg: 0.11, lb: 0.02, ld: 0.82, l2r: 0.62, l2g: 0.31, l2b: 0.03, bloom: 0, warm: 0.45 },
-  snow: { cloud: 0.86, turb: 2.4, sun: 0.22, wet: 0.62, puddle: 0.35, rain: 0, snow: 0.72, snowfall: 1, petals: 0, leaves: 0, wind: 0.4, decl: -22, fog: 0.0046, lr: 0.2, lg: 0.15, lb: 0.08, ld: 0.1, l2r: 0.25, l2g: 0.18, l2b: 0.09, bloom: 0, warm: 0 },
+  snow: { cloud: 0.86, turb: 2.4, sun: 0.22, wet: 0.62, puddle: 0.35, rain: 0, snow: 0.72, snowfall: 1, petals: 0, leaves: 0, wind: 0.4, decl: -22, fog: 0.0046, lr: 0.2, lg: 0.15, lb: 0.08, ld: 0.04, l2r: 0.25, l2g: 0.18, l2b: 0.09, bloom: 0, warm: 0 },
 };
 type Key = keyof typeof P.sunny; const KEYS = Object.keys(P.sunny) as Key[];
 
@@ -55,10 +55,10 @@ export class Environment {
     // ambient probes
     const up = A.sc([0, 1, 0]), h1 = A.sc([S.x > 0 ? 0.95 : -0.95, 0.3, 0.1]), h2 = A.sc([S.x > 0 ? -0.95 : 0.95, 0.3, -0.1]); const hz = up.map((_, i) => (h1[i] + h2[i]) / 2); const day = THREE.MathUtils.smoothstep(S.y, -0.12, 0.2); const ov = Math.max(0.0, THREE.MathUtils.smoothstep(S.y, -0.14, 0.55)); const grey = [0.82, 0.88, 0.98].map((c) => c * (0.03 * day + 0.95 * ov)); const oc = cl * cl;
     const su = up.map((v, i) => v * 1.12 * (1 - oc) + grey[i] * 0.95 * oc + 0.012 * [0.5, 0.7, 1.2][i]), sh = hz.map((v, i) => v * 0.95 * (1 - oc) + grey[i] * 0.72 * oc + 0.012 * [0.7, 0.75, 1][i]);
-    if (this.balance > 0) for (const v of [su, sh]) { const l = v[0] * 0.3 + v[1] * 0.55 + v[2] * 0.15, k = this.balance * 0.5 * day * (1 - oc); for (let i = 0; i < 3; i++) v[i] += (l * [1.03, 1, 0.97][i] - v[i]) * k; }
+    if (this.balance > 0) for (const v of [su, sh]) { const l = v[0] * 0.3 + v[1] * 0.55 + v[2] * 0.15, k = this.balance * 0.8 * day * (1 - oc); for (let i = 0; i < 3; i++) v[i] += (l * [1.02, 1, 1.0][i] - v[i]) * k; }
     const nk = 1 - THREE.MathUtils.smoothstep(S.y, -0.105, 0.075); const nd = Math.max(nk, cl > 0.8 ? 0.35 * (cl - 0.8) * 5 * (1 - ov * 0.55) : 0); this.night = nk; G.uSkyUp.value.fromArray(su); G.uSkyHor.value.fromArray(sh);
     const Ts = A.tr([0, 6371150, 0], [S.x, Math.max(S.y, -0.02), S.z]); const si = 5.2 * w.sun * THREE.MathUtils.smoothstep(S.y, -0.02, 0.05) * (1 - cl * 0.93); const mc = this.sunLight.color as THREE.Color; const mx = Math.max(...Ts, 1e-4); mc.setRGB(Ts[0] / mx, Ts[1] / mx, Ts[2] / mx); this.sunLight.intensity = si * mx; this.sunLight.position.copy(S.y > -0.03 ? S : new THREE.Vector3(0.3, 0.8, 0.4)); this.sunLight.updateMatrixWorld();
-    G.uSunDir.value.copy(S); const bn = Math.max(0, S.y) * si * mx * 0.075; G.uBounce.value.set(bn * 1.05 + sh[0] * 0.13, bn * 0.95 + sh[1] * 0.13, bn * 0.82 + sh[2] * 0.13);
+    G.uSunDir.value.copy(S); const bn = Math.max(0, S.y) * si * mx * (this.balance > 0 ? 0.105 : 0.075); G.uBounce.value.set(bn * 1.05 + sh[0] * 0.13, bn * 0.95 + sh[1] * 0.13, bn * 0.82 + sh[2] * 0.13);
     // artificial light
     G.uLamp.value = THREE.MathUtils.smoothstep(nd, 0.12, 0.6); const late = this.hour > 1.5 && this.hour < 5 ? 0.55 : 1; G.uNight.value = 4.6 * nd * late; G.uGlow.value.set(0.014, 0.013, 0.021).multiplyScalar(nd * (1 + cl * 0.6)); const occ = this.hour < 6 ? 0.14 : this.hour < 9 ? 0.45 : this.hour < 19 ? 0.82 : this.hour < 22 ? 0.7 : 0.7 - (this.hour - 22) * 0.2; G.uLit.value = occ; G.uHour.value = this.hour;
     // exposure: slow eye adaptation from open sky to neon canyon

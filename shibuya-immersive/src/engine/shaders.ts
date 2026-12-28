@@ -17,6 +17,8 @@ export const G: Record<string, { value: any }> = {
 /** second render target of the main pass: screen-space motion (uv units) + reactive mask. Ignored by single-target passes. */
 export const MOTION = /* glsl */ `
 layout(location=1) out highp vec4 gMotion; uniform mat4 uPVn,uPVp;
+/* albedo of opaque surfaces rides along in the spare channel (3-4-3 bits, square-root coded) for the screen-space light bounce */
+float packAlb(vec3 a){vec3 q=floor(sqrt(clamp(a,0.,1.))*vec3(7.,15.,7.)+.5);return 2.+q.r*128.+q.g*8.+q.b;}
 vec2 motionOf(vec4 now,vec4 prev){vec4 a=uPVn*now,b=uPVp*prev;return (a.xy/max(a.w,1e-3)-b.xy/max(b.w,1e-3))*.5;}
 `;
 export const motionUniforms = { uPVn: G.uPVn, uPVp: G.uPVp };
@@ -41,7 +43,7 @@ float volIn(vec3 u){vec2 e=min(u.xz,1.-u.xz);return smoothstep(-.02,.03,min(e.x,
 vec4 shibLight(vec3 p,vec3 n){
   vec3 u=volUV(p+n*1.25);float k=volIn(u);vec4 a=texture(uVolA,u);float s=max(.012,a.x+dot((a.yzw-.5)/.9,n));s=mix(.5+.5*n.y,s,k);
   vec3 b=texture(uVolB,u).rgb;vec4 c=texture(uVolC,u);b=b*b*uVolMax;vec3 d=(c.xyz-.5)*2.;float fl=mix(1.,uFlick.x,c.w*.7);
-  vec3 q=b*max(.12,1.+2.*dot(d,n))*fl;return vec4(q*k,s);}
+  float sh=1.+1.75*dot(d,n);vec3 q=b*(sh>.34?sh:.34*exp((sh-.34)*.8))*fl;return vec4(q*k,s);}
 vec3 shibIrr(vec3 p,vec3 n){vec4 l=shibLight(p,n);vec3 sk=mix(uSkyHor,uSkyUp,clamp(n.y*.5+.5,0.,1.));return PI*(sk*l.w+uBounce*(1.-l.w*.8)*(.75-.25*n.y))+l.rgb*uNight+uGlow*(.4+.6*l.w);}
 vec3 shibFog(vec3 c,vec3 wp){vec3 d=wp-cameraPosition;float L=length(d);d/=max(L,1e-3);float hf=exp(-max(wp.y,0.)*.012);float f=1.-exp(-L*uFogDen*(.35+.65*hf));float s=pow(max(dot(d,uSunDir),0.),10.);return mix(c,uFogCol+uFogSun*s,f*.96);}
 `;
@@ -94,6 +96,8 @@ vec2 pom(highp sampler2DArray hm,vec2 uv,vec2 gx,vec2 gy,float layer,vec2 slope,
  float a=h-ray,b=(ray+st)-ph; float t=clamp(a/max(a+b,1e-4),0.,1.); return u-d*t; }
 `;
 
+/* fine cracks and joints that the shadow map cannot resolve darken the sun when it comes in at a low angle to them */
+const DIRECT = THREE.ShaderChunk.lights_fragment_begin.replace('directLight.color *= ( directLight.visible && receiveShadow ) ? getSunShadow', 'directLight.color *= mix(1.,clamp(abs(dot(geometryNormal,directLight.direction))+2.*aoK*aoK-1.,0.,1.),.85); directLight.color *= ( directLight.visible && receiveShadow ) ? getSunShadow');
 type Patch = { vPrev?: string; reactive?: string; pom?: boolean; vPars?: string; vNormal?: string; vMain?: string; fPars?: string; fColor?: string; fEmissive?: string; fLights?: string; fEnd?: string; fGlobal?: string; fSwap?: [string, string][]; uniforms?: Record<string, { value: any }>; key: string };
 /** injects the world lighting model into a standard PBR material */
 export function patch<T extends THREE.Material>(m: T, p: Patch): T {
@@ -104,7 +108,7 @@ export function patch<T extends THREE.Material>(m: T, p: Patch): T {
     let f: string = s.fragmentShader; const has = false;
     f = f.replace('#include <common>', `#include <common>\n${has ? '' : INVT}${LIB}${MOTION}${p.vPrev ? 'varying vec3 vPP;' : ''}${p.pom ? POM : ''}\n${p.fGlobal || ''}\n${p.fPars || ''}`).replace('#include <shadowmap_pars_fragment>', SHADOW_PARS.replace('uniform float uJit,uSunSize;', '')).replace('#include <map_fragment>', '').replace('#include <color_fragment>', '');
     f = f.replace('#include <normal_fragment_maps>', `vec3 Nw=normalize(vWN); vec3 Vw=normalize(cameraPosition-vWP); vec3 emi=vec3(0.); float aoK=1.;\n${p.fColor || ''}\nnormal=normalize((viewMatrix*vec4(Nw,0.)).xyz);`).replace('#include <emissivemap_fragment>', `totalEmissiveRadiance+=emi; ${p.fEmissive || ''}`);
-    f = f.replace('#include <lights_fragment_maps>', p.fLights ?? LIGHTS).replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse*=aoK;').replace('#include <opaque_fragment>', `${p.fEnd || ''}\noutgoingLight=min(max(vec3(0.),shibFog(outgoingLight,vWP)),vec3(500.)); /* no invalid number may reach the history */\n#include <opaque_fragment>\ngMotion=vec4(motionOf(vec4(vWP,1.),vec4(${p.vPrev ? 'vPP' : 'vWP'},1.)),${p.reactive || '0.'},1.);`).replace('#include <fog_fragment>', '');
+    f = f.replace('#include <lights_fragment_begin>', DIRECT).replace('#include <lights_fragment_maps>', p.fLights ?? LIGHTS).replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse*=aoK;').replace('#include <opaque_fragment>', `${p.fEnd || ''}\noutgoingLight=min(max(vec3(0.),shibFog(outgoingLight,vWP)),vec3(500.)); /* no invalid number may reach the history */\n#include <opaque_fragment>\ngMotion=vec4(motionOf(vec4(vWP,1.),vec4(${p.vPrev ? 'vPP' : 'vWP'},1.)),${p.reactive || '0.'},${(m as any).transparent ? '1.' : 'packAlb(diffuseColor.rgb*(1.-metalnessFactor))'});`).replace('#include <fog_fragment>', '');
     if (p.fSwap) { let c = THREE.ShaderChunk.lights_physical_pars_fragment; for (const [a, b] of p.fSwap) { if (!c.includes(a)) console.warn('light hook not found in this three.js revision:', p.key); c = c.replace(a, b); } f = f.replace('#include <lights_physical_pars_fragment>', c); }
     s.fragmentShader = f;
   };
@@ -183,14 +187,16 @@ export function facadeMaterial() {
         float dz=-1.6; float tt=dz/rd.z; vec2 fp=p+rd.xy*tt; if(tt<t){ float w=h21(vec2(floor(fp.x/.8),id.x*3.+id.y)); float hh=.7+.55*step(.5,w)*h11(w*17.); float fig=step(fp.y,hh)*step(.25,w); float hd=step(length(fp-vec2((floor(fp.x/.8)+.5)*.8,1.25+.2*w)),.12)*step(.72,w); c=mix(c,vec3(.06,.06,.07),max(fig,hd)*.85); }
         c*=exp(q.z*.09); return c; }`,
     fColor: /* glsl */ `
-      int st=int(vWl.z+.5); vec4 A=SA[st],Bq=SB[st],Cq=SC[st]; float L=vWl.x,H=vWl.y,seed=vWl.w; vec3 T=normalize(vec3(Nw.z,0.,-Nw.x)),B=vec3(0,1,0),N0=Nw; float gH=vTi.w; vec3 tint=pow(vTi.rgb,vec3(2.2)); float ro=.6,me=0.; vec3 alb=tint; vec2 uv=vF; vec2 dU=dFdx(uv),dV2=dFdy(uv),fw2=abs(dU)+abs(dV2); float aa=max(fw2.x,fw2.y); vec3 rd=vec3(dot(-Vw,T),dot(-Vw,B),dot(-Vw,Nw)); rd.z=min(rd.z,-.04);
+      int sm=int(vWl.z+.5),st=sm%32; bool skin=(sm/32)%2==1,real=sm>=64; /* skin: masonry in front of the windows; real: the glass line behind it */ vec4 A=SA[st],Bq=SB[st],Cq=SC[st]; if(real)Bq.y=.012; float L=vWl.x,H=vWl.y,seed=vWl.w; vec3 T=abs(Nw.y)>.7?vec3(1,0,0):normalize(vec3(Nw.z,0.,-Nw.x)),B=abs(Nw.y)>.7?vec3(0,0,-1):vec3(0,1,0),N0=Nw; float gH=vTi.w; vec3 tint=pow(vTi.rgb,vec3(2.2)); float ro=.6,me=0.; vec3 alb=tint; vec2 uv=vF; vec2 dU=dFdx(uv),dV2=dFdy(uv),fw2=abs(dU)+abs(dV2); float aa=max(fw2.x,fw2.y); vec3 rd=vec3(dot(-Vw,T),dot(-Vw,B),dot(-Vw,Nw)); rd.z=min(rd.z,-.04);
       // ---- wall skin
       vec3 q=vec3(uv.x/Bq.w,-uv.y/Bq.w,Bq.z); float dV=length(cameraPosition-vWP); if(uUltra>.5&&uPass<.5&&dV<13.&&st!=5){ float dp=.016*(1.-smoothstep(7.,13.,dV)); vec2 sl=rd.xy/max(-rd.z,.22); float lb=exp2(uLodB)/Bq.w; q.xy=pom(uWOrm,q.xy,dU*lb,dV2*lb,Bq.z,vec2(sl.x,-sl.y)/Bq.w,dp,8); } if(uPass<.5||uHQ>.5){ vec3 t=texture(uWAlb,q,uLodB).rgb/.4; vec3 o=texture(uWOrm,q,uLodB).rgb; float tk=1.-smoothstep(.02,.35,aa); alb*=mix(vec3(1.),t,.35+.6*tk); ro=clamp(.25+.75*o.r,.1,1.); aoK=mix(1.,o.b,.8); vec3 n=texture(uWNor,q,uLodB).xyz*2.-1.; float dk=uUltra*(1.-smoothstep(2.5,9.,dV)); if(dk>.001){ vec4 dt=texture(uDetail,uv*1.7,uLodB); n.xy+=(dt.xy*2.-1.)*.5*dk; alb*=1.+(dt.z-.5)*.45*dk; ro=clamp(ro+(dt.w-.5)*.3*dk,.1,1.); } Nw=normalize(Nw+(T*n.x+B*n.y)*tk*.9); }
       float grime=fbm(vec2(uv.x*.9+seed*31.,uv.y*.11))*.6+fbm(uv*vec2(.35,.3)+seed*17.)*.6; alb*=mix(1.1,.58,smoothstep(.35,.95,grime)*(st==3||st==8||st==5?.25:.8)); alb*=.72+.28*smoothstep(0.,1.4,uv.y);
       if(st==5){ vec2 g=vec2(uv.x/1.84,uv.y/.92); vec2 c=floor(g),e=abs(fract(g)-.5); float sm=max(smoothstep(.49-aa*.3,.497,e.x),smoothstep(.482-aa*.6,.494,e.y)); vec2 r=h22(c+seed*50.)-.5; alb=tint*(.92+.12*r.x)*(1.-.75*sm); me=.86; ro=.3+.12*r.y+.1*vn(uv*1.4); Nw=normalize(N0+T*(r.x*.02+(vn(uv*.8+c)-.5)*.035)+B*(r.y*.02)); }
       float win=0.; vec3 inn=vec3(0.); vec2 p=vec2(0.),hs=vec2(0.),ctr=vec2(0.); float fh=Cq.z; float glassK=0.; vec2 cell=vec2(0.); float nb=1.,bw=L; bool shop=st==10;
-      if(A.y>0.&&L>2.&&uv.y>gH+.02){ nb=max(1.,floor(L/A.x+.5)); bw=L/nb; float nf=max(1.,floor((H-gH-.3)/fh+.5)); fh=(H-gH)/nf; if(shop){nb=1.;bw=L;fh=H;} cell=vec2(floor(uv.x/bw),floor((uv.y-gH)/fh)); p=vec2(uv.x-cell.x*bw,uv.y-gH-cell.y*fh); float sill=A.z,head=A.w; if(shop){sill=.1;head=.06;} if(st==1&&h11(cell.y+seed*9.)>.8)sill*=.6; hs=vec2(bw*A.y*.5-(A.y>.99?0.:.0),(fh-sill-head)*.5); ctr=vec2(bw*.5,sill+hs.y);
-        float d=sdB(p-ctr,hs); win=1.-smoothstep(-aa*.7,aa*.7,d); }
+      if(A.y>0.&&L>2.&&uv.y>gH+(skin?-9.:.02)&&(!skin||abs(N0.y)<.5)){ nb=max(1.,floor(L/A.x+.5)); bw=L/nb; float nf=max(1.,floor((H-gH-.3)/fh+.5)); fh=(H-gH)/nf; if(shop){nb=1.;bw=L;fh=H;} cell=vec2(floor(uv.x/bw),floor((uv.y-gH)/fh)); p=vec2(uv.x-cell.x*bw,uv.y-gH-cell.y*fh); float sill=A.z,head=A.w; if(shop){sill=.1;head=.06;} if(!real&&!skin&&st==1&&h11(cell.y+seed*9.)>.8)sill*=.6; hs=vec2(bw*A.y*.5-(A.y>.99?0.:.0),(fh-sill-head)*.5); ctr=vec2(bw*.5,sill+hs.y);
+        float d=sdB(p-ctr,hs); win=skin?0.:1.-smoothstep(-aa*.7,aa*.7,d);
+        if(skin){ /* rain carries dust off the sills and leaves it below their ends; soffits stay darker */ float dn=ctr.y-hs.y-p.y; if(dn<0.)dn+=fh; float inx=smoothstep(hs.x+.12,hs.x-.02,abs(p.x-ctr.x)); float ends=smoothstep(.22,.0,abs(abs(p.x-ctr.x)-hs.x)); float st1=smoothstep(.35,.85,vn(vec2(uv.x*7.+seed*50.,uv.y*.35))); alb*=1.-(.42*ends+.24*inx*st1)*exp(-dn*1.1)*(.5+.5*h11(cell.x+cell.y*7.+seed*31.)); alb*=1.-.16*smoothstep(.5,.0,uv.y-gH); }
+      }
       if(win>.001){
         vec2 off=rd.xy/(-rd.z)*Bq.y; vec2 p2=p+off*(1.-smoothstep(.3,1.2,aa)); float d2=sdB(p2-ctr,hs); float open=A.y>.99&&!shop?step(p2.y,ctr.y+hs.y)*step(ctr.y-hs.y,p2.y):step(d2,0.); vec2 e=hs-abs(p2-ctr); float fr=Bq.x; float frame=1.-smoothstep(fr-aa*.5,fr+aa*.5,A.y>.99&&!shop?e.y:min(e.x,e.y));
         float mp=Cq.x; if(shop)mp=max(.9,L/max(2.,floor(L/1.35+.5))); if(mp>0.){ float m=abs(fract((p2.x-(shop?0.:ctr.x-hs.x))/mp+.0)-.5)*mp; frame=max(frame,smoothstep(mp*.5-fr*.75-aa*.6,mp*.5-fr*.75+aa*.3,m)); } if(shop){ float tr=abs(p2.y-2.25); frame=max(frame,1.-smoothstep(.035,.035+aa,tr)); }
