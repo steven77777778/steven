@@ -1,0 +1,8 @@
+_bev = box(1,1,1) | bevel(all, 0.06)
+_cyl14 = cyl(0.5, 1, segs=14)
+_box = box(1,1,1)
+g0_ = inst(_bev | mat("t:alu", color=(0.8,0.81,0.82), metallic=1, roughness=0.4), at=[(-0.36,0,0.5),(0,0,0.5),(0.36,0,0.5)], scale=[(0.34,0.42,0.92),(0.34,0.42,0.92),(0.34,0.42,0.92)], rot=[(0,0,0),(0,0,0),(0,0,0)], name="g0_")
+g1_ = inst(_cyl14 | mat("t:black", color=(0.035,0.035,0.04), metallic=0, roughness=0.5), at=[(-0.36,0,0.985),(0,0,0.985),(0.36,0,0.985)], scale=[(0.18,0.18,0.02),(0.18,0.18,0.02),(0.18,0.18,0.02)], rot=[(0,0,0),(0,0,0),(0,0,0)], name="g1_")
+g2_ = inst(_box | mat("t:blue", color=(0.06,0.2,0.52), metallic=0, roughness=0.4), at=[(-0.36,-0.215,0.6)], scale=[(0.24,0.01,0.2)], rot=[(0,0,0)], name="g2_")
+g3_ = inst(_box | mat("t:jr", color=(0.03,0.5,0.2), metallic=0, roughness=0.4), at=[(0,-0.215,0.6)], scale=[(0.24,0.01,0.2)], rot=[(0,0,0)], name="g3_")
+g4_ = inst(_box | mat("t:red", color=(0.72,0.06,0.07), metallic=0, roughness=0.4), at=[(0.36,-0.215,0.6)], scale=[(0.24,0.01,0.2)], rot=[(0,0,0)], name="g4_")

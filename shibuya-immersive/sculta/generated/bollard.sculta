@@ -1,0 +1,5 @@
+_cyl16 = cyl(0.5, 1, segs=16)
+_sph = sphere(0.5, segs=14, rings=9)
+g0_ = inst(_cyl16 | mat("t:alu", color=(0.8,0.81,0.82), metallic=1, roughness=0.4), at=[(0,0,0.42)], scale=[(0.124,0.124,0.84)], rot=[(0,0,0)], name="g0_")
+g1_ = inst(_sph | mat("t:alu", color=(0.8,0.81,0.82), metallic=1, roughness=0.4), at=[(0,0,0.84)], scale=[(0.124,0.124,0.08)], rot=[(0,0,0)], name="g1_")
+g2_ = inst(_cyl16 | mat("t:yellow", color=(0.92,0.7,0.05), metallic=0, roughness=0.45), at=[(0,0,0.66)], scale=[(0.128,0.128,0.08)], rot=[(0,0,0)], name="g2_")

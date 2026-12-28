@@ -1,0 +1,22 @@
+dog = union([sphere(1, segs=22, rings=14) | scale(0.2,0.165,0.165) | move(-0.17,0,0.16),
+sphere(1, segs=22, rings=14) | scale(0.135,0.135,0.27) | rot(0,20,0) | move(-0.03,0,0.35),
+sphere(1, segs=22, rings=14) | scale(0.125,0.125,0.16) | move(0.075,0,0.45),
+sphere(1, segs=22, rings=14) | scale(0.112,0.105,0.14) | rot(0,10,0) | move(0.085,0,0.61),
+sphere(1, segs=22, rings=14) | scale(0.108,0.108,0.098) | move(0.125,0,0.735),
+sphere(1, segs=22, rings=14) | scale(0.1,0.056,0.05) | rot(0,6,0) | move(0.225,0,0.7),
+sphere(1, segs=22, rings=14) | scale(0.032,0.03,0.026) | move(0.29,0,0.716),
+sphere(1, segs=22, rings=14) | scale(0.06,0.045,0.045) | move(0.17,0.052,0.715),
+sphere(1, segs=22, rings=14) | scale(0.06,0.045,0.045) | move(0.17,-0.052,0.715),
+sphere(1, segs=22, rings=14) | scale(0.165,0.07,0.135) | move(-0.09,0.125,0.145),
+sphere(1, segs=22, rings=14) | scale(0.165,0.07,0.135) | move(-0.09,-0.125,0.145),
+sphere(1, segs=22, rings=14) | scale(0.115,0.045,0.036) | move(0.07,0.135,0.035),
+sphere(1, segs=22, rings=14) | scale(0.115,0.045,0.036) | move(0.07,-0.135,0.035),
+sphere(1, segs=22, rings=14) | scale(0.068,0.046,0.036) | move(0.205,0.075,0.032),
+sphere(1, segs=22, rings=14) | scale(0.068,0.046,0.036) | move(0.205,-0.075,0.032),
+tube([(0.1,0.078,0.42),(0.135,0.076,0.24),(0.165,0.075,0.04)], r=0.043),
+tube([(0.1,-0.078,0.42),(0.135,-0.076,0.24),(0.165,-0.075,0.04)], r=0.043),
+cone(0.052, 0.008, 0.13, segs=14) | scale(0.55,1,1) | rot(0,8,0) | rot(8,0,0) | move(0.095,-0.066,0.855),
+cone(0.05, 0.01, 0.11, segs=14) | scale(0.55,1,1) | rot(0,34,0) | rot(-34,0,0) | move(0.115,0.082,0.825),
+arc_tube(center=(-0.32,0.02,0.15), rx=0.075, rz=0.09, start=40, end=300, r=0.045)]) | remesh(0.0135) | smooth(80) | mat("t:bronze", color=(0.2,0.135,0.085), metallic=0.9, roughness=0.36)
+eyeL = sphere(1, segs=22, rings=14) | scale(0.011,0.011,0.011) | move(0.212,0.052,0.752) | mat("t:black", color=(0.035,0.035,0.04), metallic=0, roughness=0.5)
+eyeR = sphere(1, segs=22, rings=14) | scale(0.011,0.011,0.011) | move(0.212,-0.052,0.752) | mat("t:black", color=(0.035,0.035,0.04), metallic=0, roughness=0.5)
