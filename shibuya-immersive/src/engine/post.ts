@@ -90,7 +90,7 @@ export class Post {
       vec3 h0=min(lo,e)/max(4.*hi,1e-4),h1=(1.-max(hi,e))/min(4.*lo-4.,-1e-4);vec3 lb=max(-h0,h1);float lobe=max(-.1875,min(max(lb.r,max(lb.g,lb.b)),0.))*uSharp;vec3 c=clamp(((b+d+f+h)*lobe+e)/(4.*lobe+1.),0.,.9985);
       c=(resolved(c)+texture2D(tB,vUv).rgb*uBloom)/toneMappingExposure;
       /* the eye settles on the average of the view; dark and bright regions are then pulled a little towards it, as film and sensors do */
-      float av=texture2D(tE,vec2(.5)).x,ev=clamp((uKey.x-av)*uKey.y,-1.3,1.5),bs=clamp(texture2D(tL,vUv).x-av,-4.,3.);c*=exp2(ev-bs*(bs<0.?uKey.z:uKey.w));
+      float av=texture2D(tE,vec2(.5)).x,ev=clamp((uKey.x-av)*uKey.y,-1.4,1.2),bs=clamp(texture2D(tL,vUv).x-av,-4.,3.);c*=exp2(ev-bs*(bs<0.?uKey.z:uKey.w));
       ${GRADE}}`);
   constructor(public r: THREE.WebGLRenderer) { const o = { type: THREE.HalfFloatType, format: THREE.RedFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false } as any; for (let i = 0; i < 2; i++) { this.lum.push(new THREE.WebGLRenderTarget(LW, LH, o)); this.eye.push(new THREE.WebGLRenderTarget(1, 1, o)); } this.tsr = new TemporalResolve(r); this.vol = new Volumetrics(r); }
   /** w,h: output size. scale: render scale, only meaningful in temporal mode */
@@ -122,6 +122,6 @@ export class Post {
     L.uRT.value = this.ray ? 1 : 0; L.tRT.value = this.ray ? this.ray.renderTemporal(this.r, cam, depth, this.main.textures[0], t, p.prevFromView, this.w, this.h) : null; this.pass(this.mLit, this.lit);
     const cut = t.reset || t.frame < 3; const h = t.resolve(cam, this.lit.texture, exposure, p.prevFromView, p.still); if (!output) return;
     this.mLum.uniforms.tC.value = h.texture; this.pass(this.mLum, this.lum[0]); { const A = this.mAd.uniforms, dt = p.time - this.eyeT; this.eye.reverse(); A.tC.value = this.lum[0].texture; A.tP.value = this.eye[1].texture; A.uK.value = this.eyeT < 0 || cut || dt < 0 || dt > 2 ? 1 : 1 - Math.exp(-dt / 0.6); this.eyeT = p.time; this.pass(this.mAd, this.eye[0]); for (let i = 0; i < 2; i++) { const B = this.mLb.uniforms; B.tC.value = this.lum[0].texture; B.uD.value.set(1.4 / LW, 0); this.pass(this.mLb, this.lum[1]); B.tC.value = this.lum[1].texture; B.uD.value.set(0, 1.4 / LH); this.pass(this.mLb, this.lum[0]); } }
-    const O = this.mOut.uniforms; O.tL.value = this.lum[0].texture; O.tE.value = this.eye[0].texture; O.uKey.value.copy(this.key); O.tB.value = this.bloom(h.texture); O.tC.value = h.texture; O.uBloom.value = this.mFin.uniforms.uBloom.value; O.uTime.value = p.time; O.uWarm.value = p.warm; O.uNt.value = p.night; O.uFade.value = p.fade; O.uSharp.value = this.sharp; this.pass(this.mOut, null);
+    const O = this.mOut.uniforms; O.tL.value = this.lum[0].texture; O.tE.value = this.eye[0].texture; O.uKey.value.copy(this.key); O.uKey.value.x -= 0.55 * p.night; O.uKey.value.z *= 1 - 0.3 * p.night; O.tB.value = this.bloom(h.texture); O.tC.value = h.texture; O.uBloom.value = this.mFin.uniforms.uBloom.value; O.uTime.value = p.time; O.uWarm.value = p.warm; O.uNt.value = p.night; O.uFade.value = p.fade; O.uSharp.value = this.sharp; this.pass(this.mOut, null);
   }
 }

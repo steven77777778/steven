@@ -3,15 +3,13 @@ import worldUrl from '../assets/world.bin?url';
 import signsUrl from '../assets/signs.webp?url';
 import adsUrl from '../assets/ads.webp?url';
 import roomsUrl from '../assets/rooms.webp?url';
-import facesUrl from '../assets/faces.webp?url';
-import foliageUrl from '../assets/foliage.webp?url';
 const SURFACE = import.meta.glob('../assets/surface/*.webp', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
 
 export interface PackMesh { c: string; k: string; geo: THREE.BufferGeometry }
 export interface World {
   head: any; meshes: PackMesh[]; volA: THREE.Data3DTexture; volB: THREE.Data3DTexture; volC: THREE.Data3DTexture; grid: Uint8Array; height: Uint8Array;
 }
-export interface Textures { signs: THREE.Texture; ads: THREE.Texture; rooms: THREE.Texture; faces: THREE.Texture; foliage: THREE.Texture; gAlb: THREE.DataArrayTexture; gNor: THREE.DataArrayTexture; gOrm: THREE.DataArrayTexture; wAlb: THREE.DataArrayTexture; wNor: THREE.DataArrayTexture; wOrm: THREE.DataArrayTexture }
+export interface Textures { signs: THREE.Texture; ads: THREE.Texture; rooms: THREE.Texture; gAlb: THREE.DataArrayTexture; gNor: THREE.DataArrayTexture; gOrm: THREE.DataArrayTexture; wAlb: THREE.DataArrayTexture; wNor: THREE.DataArrayTexture; wOrm: THREE.DataArrayTexture }
 
 async function bytes(url: string): Promise<Uint8Array> {
   if (url.startsWith('data:')) { const s = atob(url.slice(url.indexOf(',') + 1)); const o = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) o[i] = s.charCodeAt(i); return o; }
@@ -78,6 +76,6 @@ export async function loadTextures(lo: boolean, shift: number, aniso: number, ti
     let bm: any = await bitmap(url); if (bm.width > max) { const h = Math.round((bm.height * max) / bm.width); const c = document.createElement('canvas'); c.width = max; c.height = h; const x = c.getContext('2d')!; x.imageSmoothingQuality = 'high'; x.drawImage(bm, 0, 0, max, h); bm.close(); bm = c; }
     const t = new THREE.Texture(bm); t.flipY = false; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = aniso; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; tick(); return t;
   };
-  const [signs, ads, rooms, faces, foliage, [a, b, c], [d, e, f]] = await Promise.all([tex(signsUrl, lo ? 2048 : 4096), tex(adsUrl, lo ? 2048 : 4096), tex(roomsUrl, lo ? 1152 : 2304), tex(facesUrl, 768), tex(foliageUrl, lo ? 512 : 1024), surface('ground', 4, 2048, shift, aniso, tick), surface('wall', 8, 1024, shift, aniso, tick)]);
-  return { signs, ads, rooms, faces, foliage, gAlb: a, gNor: b, gOrm: c, wAlb: d, wNor: e, wOrm: f };
+  const [signs, ads, rooms, [a, b, c], [d, e, f]] = await Promise.all([tex(signsUrl, lo ? 2048 : 4096), tex(adsUrl, lo ? 2048 : 4096), tex(roomsUrl, lo ? 1152 : 2304), surface('ground', 4, 2048, shift, aniso, tick), surface('wall', 8, 1024, shift, aniso, tick)]);
+  return { signs, ads, rooms, gAlb: a, gNor: b, gOrm: c, wAlb: d, wNor: e, wOrm: f };
 }

@@ -10,7 +10,7 @@ npm run dev
 npm run build
 ```
 
-`src/App.tsx` contains the game UI. `src/engine/engine.ts` coordinates the renderer and simulation. Vite builds the application into `dist/index.html` with embedded assets.
+`src/App.tsx` contains the game UI. `src/engine/engine.ts` coordinates the renderer and simulation. Vite builds the application into `dist/index.html`; the large asset packs stay next to it in `dist/data/` as plain scripts, so the folder works from a static host as well as by opening `index.html` directly. Keep the two together.
 
 ## Controls
 
@@ -36,7 +36,16 @@ On touch devices, drag on the left of the street to move and swipe on the right 
 - ACES Filmic tone mapping, HDR rendering, restrained high-threshold bloom and exposure compensation.
 - Cascaded sun shadows, atmosphere scattering, volumetric irradiance probes, environment-map lighting and a live planar wet-ground reflection.
 - Optional **actual BVH geometry ray tracing** using `three-mesh-bvh`: static-world ambient occlusion and an approximate one-bounce indirect-light contribution. This supplements the rasterized renderer; it is not hardware RTX or a full path tracer. Moving people and cars retain rasterized lighting and shadows.
-- GPU-instanced props, animated instanced people, distance-based pedestrian detail, locked pixel-ratio presets and selectable 30 / 60 / 120 FPS caps. A frame cap is a limit, not a guaranteed rate. Actual performance depends on device and scene complexity.
+- GPU-instanced props, skinned pedestrians with motion-captured gaits, distance-based detail, locked pixel-ratio presets and selectable 30 / 60 / 120 FPS caps. A frame cap is a limit, not a guaranteed rate. Actual performance depends on device and scene complexity.
+
+### What is modelled
+
+- **People**: 32 characters on scanned-quality bodies (Microsoft Rocketbox) with East Asian faces and hair, GPU skinning, motion-captured walking, waiting, sitting and shop work, varied dyes and prints, bags, phones and umbrellas.
+- **Cars**: Japanese-market models built from their published body dimensions, with panel gaps, lamps, cabins, wheels, clear-coat paint and Japanese number plates. The makers' own CAD data is not used, so details differ from the real cars.
+- **Shops**: 466 storefronts open into real rooms (convenience, drug, sneaker, clothing, book, electronics, game, ramen, izakaya, cafe and more) with modelled goods, staff, guests and sliding doors. Rooms are laid out offline and lit with path-traced light (Blender Cycles), stored per vertex. 50 storefronts have no space behind them in the map data and keep their shutters down.
+- **Facades**: piers, spandrels, reveals, window frames and sills are geometry; behind the glass the floors show path-traced interiors with correct parallax.
+- **Trees and street furniture**: photogrammetry scans (Poly Haven) with every leaf as geometry, planted beds, manhole covers, utility boxes and cameras.
+- **Light**: screen-space ambient occlusion with one bounce of coloured light, micro-shadowing, eye adaptation, contact-hardening sun shadows and baked probe volumes for the night.
 
 ### Desktop ultra preset
 
@@ -44,7 +53,7 @@ Chosen by default on desktops whose browser reports a capable discrete GPU (for 
 
 - 2K ground and 1K wall scans on a discrete GPU (other devices load them at half or quarter size), with roughness, height, occlusion and normals stored as separate greyscale channels so compression no longer mixes them.
 - Parallax occlusion mapping on ground and masonry, procedural micro detail close to the camera, 16x anisotropic filtering and a negative mip bias matched to the render scale.
-- 4096 px cascaded shadow maps with contact-hardening (PCSS) penumbrae, ambient occlusion with coloured multi-bounce, half-resolution volumetric light and a 512 px environment capture.
+- 4096 px cascaded shadow maps with contact-hardening (PCSS) penumbrae, ambient occlusion with a bounce of coloured light, half-resolution volumetric light and a 512 px environment capture.
 - **Temporal super resolution** (`src/engine/tsr.ts`): sub-pixel camera jitter, per-object motion vectors for people, cars and signs, history rejection and Lanczos reconstruction, followed by contrast-adaptive sharpening. Render scales: native AA 1.0, quality 0.667, balanced 0.58, performance 0.5. An optional dynamic resolution lowers the internal scale when a frame exceeds the frame-rate budget.
 - With ray tracing enabled, its result is accumulated along motion vectors instead of restarting whenever the camera moves.
 
@@ -52,13 +61,13 @@ This is **not NVIDIA DLSS**. DLSS needs the NVIDIA NGX runtime and a native Dire
 
 If the graphics panel shows an integrated GPU (the i5-14400 has one), set the browser to "High performance" under Windows Settings > System > Display > Graphics.
 
-The scene is a stylized real-time reconstruction, not photographic footage, a survey-grade digital twin or a native Unreal Engine application. Ambient audio is synthesized locally through Web Audio and starts only after a user gesture.
+The scene is a real-time reconstruction in WebGL 2. It borrows the asset workflow of current game engines (scans, offline light, dense geometry), but it is not an Unreal Engine application: Nanite and Lumen do not exist in a browser. It is not photographic footage or a survey-grade digital twin. Ambient audio is synthesized locally through Web Audio and starts only after a user gesture.
 
 ## Sculta Model Provenance
 
-`sculta/generated/` contains 318 Sculta-Pipe modelling scripts for buildings, streets, signs, people, cars, the Hachiko statue and street furniture. `sculta/lib/engine.mjs` evaluates the source with the installed `sculta-3d` WASM library and decodes the resulting GLB solids. `src/assets/world.bin` is the compressed, runtime-ready geometry and irradiance data. The model packaging source is in `sculta/build.mjs`.
+`sculta/city.mjs`, `props.mjs`, `shops.mjs` and `lib/relief.mjs` write the Sculta scripts for buildings, facades, streets, signs, the Hachiko statue and street furniture; `sculta/generated/` keeps the scripts of the first version for reference. `sculta/lib/engine.mjs` evaluates the source with the installed `sculta-3d` WASM library and decodes the resulting GLB solids. `src/assets/world.bin` is the compressed, runtime-ready geometry and irradiance data. The model packaging source is in `sculta/build.mjs`.
 
-The model build expects the intermediate metric ground raster and height field produced by `tools/prep_osm.py`. Those intermediate files are not required to run the delivered application. `tools/atlas.mjs` and `tools/textures.py` document the source-art and texture-atlas preparation, `tools/surfaces.py` packs the ground and wall scans.
+The model build expects the intermediate metric ground raster and height field produced by `tools/prep_osm.py`. Those intermediate files are not required to run the delivered application. `tools/atlas.mjs` and `tools/textures.py` document the source-art and texture-atlas preparation, `tools/surfaces.py` packs the ground and wall scans, and `tools/offline/` holds the scripts for people, cars, shops, trees and window interiors.
 
 ## Verification
 
@@ -69,7 +78,7 @@ npx tsc --noEmit
 npm run build
 ```
 
-The interaction tests cover keyboard walking and collision clearance, touch movement and look input, first / third person, weather, time, destination changes, graphics presets individual / global UI hiding, BVH lighting, a real PNG download, and the ultra preset with super resolution and dynamic scaling. Headless tests use software WebGL and are not a mobile GPU performance benchmark.
+The interaction tests cover keyboard walking and collision clearance, touch movement and look input, first / third person, weather, time, destination changes, graphics presets individual / global UI hiding, BVH lighting, a real PNG download, the ultra preset with super resolution and dynamic scaling, and walking through the sliding doors of five kinds of shop. Headless tests use software WebGL and are not a mobile GPU performance benchmark.
 
 ## Sources And Licenses
 

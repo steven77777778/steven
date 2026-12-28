@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { patch, WEATHER, uLeaf, uLeaf2, uWind, uTimeV } from './shaders';
-import { loadPak, dropPak } from './pak';
+import { loadPak, dropPak, type Pak } from './pak';
 /* Street trees and planting. Trunks and limbs come from scanned trees; every leaf is its own small curved surface with a position, a
  * direction and the light it receives through the crown (tools/nature). Records are shuffled, so any first part of the list is an even
  * thinning: distance simply draws fewer, larger leaves without a visible switch. */
@@ -15,7 +15,15 @@ function leafShape() { const g = new THREE.BufferGeometry(); g.setAttribute('pos
 export class Nature {
   group = new THREE.Group(); tris = 0; private trees: Tree[] = []; private beds: Bed[] = []; private shape = leafShape(); private leafMat!: THREE.Material; private leafDepth!: THREE.Material; private tex: THREE.Texture[] = [];
   /** trees: x, y, z, yaw in degrees, scale, kind. beds: x, y, z, yaw, half length, half depth (0 = round), height */
-  async load(trees: number[][], beds: number[][], aniso: number) {
+  /** scanned street furniture: x, y, z, yaw in degrees, scale */
+  private async props(p: Pak, key: string, list: number[][], aniso: number) {
+    if (!list.length || !p.has(`x${key}.p`)) return; const [P, N, U, I] = await Promise.all(['p', 'n', 'u', 'i'].map((q) => p.arr(`x${key}.${q}`))), g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(P as Int16Array, (v) => v / 8000), 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3, true)); g.setAttribute('uv', new THREE.BufferAttribute(U, 2, true)); g.setIndex(new THREE.BufferAttribute(I, 1));
+    const t = async (q: string, s: boolean) => { const b = new THREE.Texture(await p.bitmap(`x${key}.${q}`)); b.flipY = false; b.wrapS = b.wrapT = THREE.RepeatWrapping; b.anisotropy = aniso; b.colorSpace = s ? THREE.SRGBColorSpace : THREE.NoColorSpace; b.needsUpdate = true; this.tex.push(b); return b; }; const c = await t('c', true), n = await t('t', false), o = await t('o', false);
+    const m = patch(new THREE.MeshStandardMaterial(), { key: 'street', uniforms: { uXc: { value: c }, uXn: { value: n }, uXo: { value: o } }, vPars: 'varying vec2 vXu;', vMain: 'vXu=uv;', fGlobal: WEATHER, fPars: `varying vec2 vXu; uniform sampler2D uXc,uXn,uXo;`,
+      fColor: `vec3 al=texture(uXc,vXu,uLodB).rgb,om=texture(uXo,vXu,uLodB).rgb,nt=texture(uXn,vXu,uLodB).rgb*2.-1.; vec3 dp=dFdx(vWP),dq=dFdy(vWP); vec2 du=dFdx(vXu),dv=dFdy(vXu); vec3 a1=cross(dq,Nw),b1=cross(Nw,dp),Tt=a1*du.x+b1*dv.x,Bb=a1*du.y+b1*dv.y; float mm=max(dot(Tt,Tt),dot(Bb,Bb)); mm=mm>0.?inversesqrt(mm):0.; Nw=normalize(Tt*mm*nt.x-Bb*mm*nt.y+Nw*max(.1,nt.z)); float rr=om.g; aoK=om.r; weather(al,rr,Nw,vWP,1.); diffuseColor.rgb=al; roughnessFactor=rr; metalnessFactor=om.b;` });
+    const im = new THREE.InstancedMesh(g, m, list.length), M = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(); list.forEach((l, i) => { q.setFromEuler(e.set(0, (-l[3] * Math.PI) / 180, 0)); im.setMatrixAt(i, M.compose(new THREE.Vector3(l[0], l[1], l[2]), q, new THREE.Vector3(l[4], l[4], l[4]))); }); im.castShadow = im.receiveShadow = true; if (key !== 'mh') im.layers.enable(1); im.computeBoundingSphere(); this.group.add(im);
+  }
+  async load(trees: number[][], beds: number[][], street: Record<string, number[][]>, aniso: number) {
     const p = await loadPak('nature'), T = p.meta.trees as { n: number; h: number }[]; this.leafMat = this.leaves(); this.leafDepth = this.depth();
     for (let k = 0; k < T.length; k++) {
       const [lp, ln, la, ls] = await Promise.all(['p', 'n', 'a', 's'].map((q) => p.arr(`l${k}.${q}`))); const at = { iP: new THREE.InstancedBufferAttribute(lp, 3), iN: new THREE.InstancedBufferAttribute(ln, 3, true), iX: new THREE.InstancedBufferAttribute(la, 3, true), iS: new THREE.InstancedBufferAttribute(ls, 4) };
@@ -24,7 +32,7 @@ export class Nature {
       trees.forEach((q, i) => { if ((q[5] | 0) !== k) return; const o = new THREE.Group(); o.position.set(q[0], q[1], q[2]); o.rotation.y = (-q[3] * Math.PI) / 180; o.scale.setScalar(q[4]); const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', this.shape.attributes.position); g.setIndex(this.shape.index); for (const [n, a] of Object.entries(at)) g.setAttribute(n, a); const par = new THREE.InstancedBufferAttribute(new Float32Array([1, (i * 0.618) % 1, k ? 0 : 1, 0]), 4, false, 1 << 20); par.setUsage(THREE.DynamicDrawUsage); g.setAttribute('iT', par); g.instanceCount = T[k].n; g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, T[k].h * 0.6, 0), T[k].h * 0.75);
         const l = new THREE.Mesh(g, this.leafMat); l.customDepthMaterial = this.leafDepth; const w = new THREE.Mesh(wood[0], wm); w.scale.setScalar(1 / 2500); for (const m of [l, w]) { m.castShadow = m.receiveShadow = true; m.layers.enable(1); o.add(m); } this.group.add(o); o.updateMatrixWorld(true); this.trees.push({ o, leaf: g, par, wood: w, geo: wood, n: T[k].n, c: new THREE.Vector3(q[0], q[1] + T[k].h * 0.55 * q[4], q[2]), s: q[4] }); });
     }
-    dropPak('nature'); this.plant(beds); return this;
+    for (const k of ['mh', 'ub1', 'ub2', 'pb', 'cam']) await this.props(p, k, street[k] ?? [], aniso); dropPak('nature'); this.plant(beds); return this;
   }
   /** clipped evergreen planting for planters, merged per block of streets */
   private plant(beds: number[][]) {
