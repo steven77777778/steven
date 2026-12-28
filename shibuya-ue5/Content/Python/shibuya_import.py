@@ -6,7 +6,8 @@ Output Log, switch "Cmd" to "Python", then:
     s.run()                 # textures, materials, models, level; can be started again, it goes on where it stopped
     s.check()               # compares every model with meshes.json
     s.time_of_day('night')  # or 'day'
-    s.shot('gate')          # picture into Saved/Screenshots; views: gate, street, shop
+    s.quality('play')       # light settings for walking around; 'photo': best picture, slow
+    s.shot('gate')          # picture into Saved/Screenshots with 'photo' settings; views: gate, street, shop
 
 Everything it places carries the actor tag ShibuyaKit; build_level() replaces only those actors. The log is also written to Saved/shibuya_import.log.
 Written against the Python API of 5.6 and checked outside the editor only: see CLAUDE.md, "first run".
@@ -58,7 +59,7 @@ def texture(name): return LIB.load_asset(f'{TEX}/{name}')
 def import_textures():
     C, F = unreal.TextureCompressionSettings, unreal.TextureFilter; files = sorted(f for f in os.listdir(SRC + '/Textures') if not f.endswith('_H.jpg')); todo = [f for f in files if not LIB.does_asset_exist(f'{TEX}/{f[:-4]}')]; say(f'textures: {len(todo)} of {len(files)} to import'); tools = unreal.AssetToolsHelpers.get_asset_tools()
     with steps(len(todo), 'Shibuya: textures') as bar:
-        for part in batches(todo, 24):
+        for part in batches(todo, 12):
             bar.next(len(part), part[0]); tasks = [task(f'{SRC}/Textures/{f}', TEX, f[:-4]) for f in part]; tools.import_asset_tasks(tasks)
             for f, t in zip(part, tasks):
                 n = f[:-4]; x = settle(t, TEX, n, unreal.Texture2D)
@@ -67,7 +68,7 @@ def import_textures():
                 elif n.endswith(('_N', 'FlatNormal')): props(x, compression_settings=C.TC_NORMALMAP, srgb=False, flip_green_channel=False, lod_group=unreal.TextureGroup.TEXTUREGROUP_WORLD_NORMAL_MAP)
                 elif n.endswith('ORM'): props(x, compression_settings=C.TC_MASKS, srgb=False)
                 else: props(x, compression_settings=C.TC_BC7, srgb=True)
-            LIB.save_directory(TEX)
+            LIB.save_directory(TEX); unreal.SystemLibrary.collect_garbage()
 
 # ------------------------------------------------------------------ materials
 MAT = ROOT + '/Materials'
@@ -181,12 +182,12 @@ def import_models(names, files):
     for n in todo: k = kind(n, files[n]); groups.setdefault((k['nanite'], k['cards']), []).append(n)
     with steps(len(todo), 'Shibuya: models') as bar:
         for (nanite, cards), l in groups.items():
-            for part in batches(l, 20):
+            for part in batches(l, 10):
                 bar.next(len(part), part[0]); tasks = [task(f"{SRC}/{files[n]['file']}", path_of(n, files).rsplit('/', 1)[0], n, pipeline(nanite, cards)) for n in part]; tools.import_asset_tasks(tasks)
                 for n, t in zip(part, tasks):
                     m = settle(t, path_of(n, files).rsplit('/', 1)[0], n, unreal.StaticMesh)
                     if m: dress(m, n, files[n]); LIB.save_loaded_asset(m, False)
-            unreal.SystemLibrary.collect_garbage()
+                unreal.SystemLibrary.collect_garbage()
 
 # ------------------------------------------------------------------ from metres, Y up, right handed to Unreal
 AXES = [(0, 1.), (2, 1.), (1, 1.)] # Unreal x, y, z = which axis of the file, and its sign
@@ -243,7 +244,7 @@ def sky():
     sun = spawn(unreal.DirectionalLight, 'Sun', 'Light', (0, 60, 0), looking(L.SUN)); c = part(sun, unreal.DirectionalLightComponent); c.set_mobility(unreal.ComponentMobility.MOVABLE); props(c, atmosphere_sun_light=True, light_source_angle=.53); c.set_intensity(75000.)
     spawn(unreal.SkyAtmosphere, 'SkyAtmosphere', 'Light'); spawn(unreal.VolumetricCloud, 'Clouds', 'Light'); s = part(spawn(unreal.SkyLight, 'SkyLight', 'Light', (0, 60, 0)), unreal.SkyLightComponent); s.set_mobility(unreal.ComponentMobility.MOVABLE); props(s, real_time_capture=True)
     f = part(spawn(unreal.ExponentialHeightFog, 'Haze', 'Light'), unreal.ExponentialHeightFogComponent); props(f, fog_density=.006, enable_volumetric_fog=True)
-    v = spawn(unreal.PostProcessVolume, 'Camera', 'Light'); q = v.get_editor_property('settings'); look = dict(auto_exposure_method=unreal.AutoExposureMethod.AEM_HISTOGRAM, auto_exposure_min_brightness=4., auto_exposure_max_brightness=14.5, auto_exposure_bias=.3, local_exposure_highlight_contrast_scale=.75, local_exposure_shadow_contrast_scale=.75, lumen_scene_detail=2., lumen_final_gather_quality=1.5, bloom_intensity=.35, motion_blur_amount=.25)
+    v = spawn(unreal.PostProcessVolume, 'Camera', 'Light'); q = v.get_editor_property('settings'); look = dict(auto_exposure_method=unreal.AutoExposureMethod.AEM_HISTOGRAM, auto_exposure_min_brightness=4., auto_exposure_max_brightness=14.5, auto_exposure_bias=.3, local_exposure_highlight_contrast_scale=.75, local_exposure_shadow_contrast_scale=.75, lumen_scene_detail=1., lumen_final_gather_quality=1., bloom_intensity=.35, motion_blur_amount=.25)
     for k, x in look.items(): props(q, **{'override_' + k: True, k: x})
     props(v, unbound=True, settings=q)
 def lights_street(P, path, radius, lamps=True):
@@ -294,14 +295,29 @@ def check(names=None):
         if off > 3 or empty: bad += 1; say(f'{n}: size differs by {off:.1f} cm, slots without material: {empty}', True)
     say(f'check: {seen} models, {bad} with a problem'); return bad
 VIEWS = dict(gate=((-20.5, 1.7, -14.5), (-40, 3.4, -38)), street=((-38.8, 1.65, -38.6), (-68.2, 2.6, -62.4)))
+# play: GI and reflections on Medium are "Lumen Lite" of 5.8, made for weaker graphics cards. photo: Epic settings, full resolution
+QUALITY = dict(play=dict(sg=dict(GlobalIllumination=1, Reflection=1, Shadow=1, Texture=2, Effects=1, PostProcess=2, ViewDistance=2, Foliage=2, Shading=2, AntiAliasing=3), screen=60, pool=1800, lamps=1800., gather=1., detail=1., clouds=False),
+    photo=dict(sg=dict(GlobalIllumination=3, Reflection=3, Shadow=3, Texture=3, Effects=3, PostProcess=3, ViewDistance=3, Foliage=3, Shading=3, AntiAliasing=3), screen=100, pool=2500, lamps=5000., gather=1.5, detail=1.5, clouds=True))
+def quality(name='play'):
+    q = QUALITY[name]; world = subsystem(unreal.UnrealEditorSubsystem).get_editor_world(); cmd = [f'sg.{k}Quality {v}' for k, v in q['sg'].items()] + [f"r.ScreenPercentage {q['screen']}", f"r.Streaming.PoolSize {q['pool']}"]
+    for c in cmd: unreal.SystemLibrary.execute_console_command(world, c)
+    for a in subsystem(unreal.EditorActorSubsystem).get_all_level_actors():
+        if TAG not in [str(t) for t in a.get_editor_property('tags')]: continue
+        if isinstance(a, unreal.RectLight): props(part(a, unreal.LightComponent), max_draw_distance=q['lamps'], max_distance_fade_range=q['lamps'] * .2)
+        elif isinstance(a, unreal.VolumetricCloud): part(a, unreal.VolumetricCloudComponent).set_visibility(q['clouds'])
+        elif isinstance(a, unreal.ExponentialHeightFog): props(part(a, unreal.ExponentialHeightFogComponent), enable_volumetric_fog=q['clouds'])
+        elif isinstance(a, unreal.PostProcessVolume): s = a.get_editor_property('settings'); props(s, lumen_final_gather_quality=q['gather'], lumen_scene_detail=q['detail']); props(a, settings=s)
+    say('quality: ' + name)
 def shot(view='gate', width=1920, height=1080):
+    """the picture is taken a few seconds later, when the light has settled; call quality('play') after that"""
+    quality('photo')
     if view == 'shop': s = next(q for q in plan()['shops'] if q['name'] == 'konbini' and q['depth'] > 4); i, a = s['into'], s['at']; eye = [a[k] + i[k] * .5 + (1.55 if k == 1 else 0) for k in range(3)]; to = [a[k] + i[k] * 6 + (1.1 if k == 1 else 0) for k in range(3)]
     else: eye, to = VIEWS[view]
-    subsystem(unreal.UnrealEditorSubsystem).set_level_viewport_camera_info(vec(eye), looking([b - a for a, b in zip(eye, to)])); unreal.AutomationLibrary.finish_loading_before_screenshot(); unreal.AutomationLibrary.take_high_res_screenshot(width, height, f'shibuya_{view}.png'); say(f'picture shibuya_{view}.png ordered')
+    subsystem(unreal.UnrealEditorSubsystem).set_level_viewport_camera_info(vec(eye), looking([b - a for a, b in zip(eye, to)])); unreal.AutomationLibrary.finish_loading_before_screenshot(); unreal.AutomationLibrary.take_high_res_screenshot(width, height, f'shibuya_{view}.png', delay=6.); say(f'picture shibuya_{view}.png ordered')
 def run(**area):
     """metres: length of the street; radius: width of the strip with street furniture; shop_radius; city_radius"""
     del WARN[:]; t = time.time(); say('engine ' + unreal.SystemLibrary.get_engine_version())
-    try: p = plan(**area); say(f"area: {len(p['city'])} pieces of city, {len(p['shops'])} shops, {len(p['names'])} models"); import_textures(); import_materials(p['M']); calibrate(p['F']); import_models(p['names'], p['F']); check(p['names']); build_level(p)
+    try: p = plan(**area); say(f"area: {len(p['city'])} pieces of city, {len(p['shops'])} shops, {len(p['names'])} models"); import_textures(); import_materials(p['M']); calibrate(p['F']); import_models(p['names'], p['F']); check(p['names']); build_level(p); quality('play')
     except KeyboardInterrupt as e: say(str(e), True)
     except Exception: say(traceback.format_exc(), True); raise
     finally: say(f'{len(WARN)} warnings, {time.time() - t:.0f} s')

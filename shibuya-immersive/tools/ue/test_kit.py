@@ -89,7 +89,7 @@ def imported(o, tasks):
         else: x = new('Texture2D', _path=p)
         ASSETS[p] = x; t.v['result'] = [x]
 def spawned(o, c, at, r=None, transient=False): a = c(); a.v.update(_at=at, _rot=r, _c=[]); ACTORS.append(a); return a
-LIGHT = dict(DirectionalLight='DirectionalLightComponent', RectLight='RectLightComponent', PointLight='PointLightComponent', SkyLight='SkyLightComponent', ExponentialHeightFog='ExponentialHeightFogComponent')
+LIGHT = dict(DirectionalLight='DirectionalLightComponent', RectLight='RectLightComponent', PointLight='PointLightComponent', SkyLight='SkyLightComponent', ExponentialHeightFog='ExponentialHeightFogComponent', VolumetricCloud='VolumetricCloudComponent')
 def component(a, c):
     n = LIGHT[a._n]; assert issubclass(cls(n), c), (a._n, c); return a.v.setdefault('_light', cls(n)())
 PINS = dict(MaterialExpressionTextureSample=['UVs'], MaterialExpressionTextureSampleParameter2D=['UVs'], MaterialExpressionLinearInterpolate=['A', 'B', 'Alpha'], MaterialExpressionTransform=[''], MaterialExpressionComponentMask=[''])
@@ -124,7 +124,7 @@ U.__getattr__ = missing; sys.modules['unreal'] = U; sys.path.insert(0, PY); sys.
 # the kit takes the two calls below from the fake engine as anything else; get_data / get_object are typed by name, so relax them
 for n in ('get_data', 'get_object'):
     for a in A['SubobjectDataBlueprintFunctionLibrary']['methods'][n]['args']: a[2] = 'Any'
-t = time.time(); import shibuya_import as K, shibuya_layout as L; K.run(); first = dict(CALLS); print(f'first run {time.time() - t:.1f} s:', len(ASSETS), 'assets,', len(ACTORS), 'actors'); n = len(ACTORS); K.run(); assert len(ACTORS) == n, 'the second run should replace the actors'; assert CALLS['AssetTools.import_asset_tasks'] == first['AssetTools.import_asset_tasks'], 'nothing should be imported twice'; K.time_of_day('night'); K.time_of_day('day'); [K.shot(v) for v in ('gate', 'street', 'shop')]
+t = time.time(); import shibuya_import as K, shibuya_layout as L; K.run(); first = dict(CALLS); print(f'first run {time.time() - t:.1f} s:', len(ASSETS), 'assets,', len(ACTORS), 'actors'); n = len(ACTORS); K.run(); assert len(ACTORS) == n, 'the second run should replace the actors'; assert CALLS['AssetTools.import_asset_tasks'] == first['AssetTools.import_asset_tasks'], 'nothing should be imported twice'; K.time_of_day('night'); K.time_of_day('day'); [K.shot(v) for v in ('gate', 'street', 'shop')]; far = lambda: {a.v['_light'].v['max_draw_distance'] for a in ACTORS if a._n == 'RectLight'}; assert far() == {5000.}; K.quality('play'); assert far() == {1800.}; print('console commands', CALLS['SystemLibrary.execute_console_command'])
 # --- do pieces stand where the layout wants them? Unreal's rotation matrix, written out again
 def matrix(r): sp, cp = math.sin(math.radians(r.pitch)), math.cos(math.radians(r.pitch)); sy, cy = math.sin(math.radians(r.yaw)), math.cos(math.radians(r.yaw)); sr, cr = math.sin(math.radians(r.roll)), math.cos(math.radians(r.roll)); return ((cp * cy, cp * sy, sp), (sr * sp * cy - cr * sy, sr * sp * sy + cr * cy, -sr * cp), (-(cr * sp * cy + sr * sy), cy * sr - cr * sp * sy, cr * cp))
 def world(t, p): m = matrix(t.rotation); q = [p[i] * getattr(t.scale, a) if isinstance(t.scale, Base) else p[i] for i, a in enumerate('xyz')]; return [sum(q[i] * m[i][j] for i in range(3)) + getattr(t.location, 'xyz'[j]) for j in range(3)]

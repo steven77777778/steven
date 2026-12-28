@@ -5,7 +5,18 @@
 ## 目標
 
 一個可以走動的第一人稱澀谷，畫質越接近真實照片越好。第一階段只做**中心街從大門往內約 100 公尺**，做到滿意再擴大。
-電腦：RTX 2060、i5-14400。記憶體、顯示記憶體（6 或 12 GB）和硬碟空間還不知道，先查清楚。
+電腦：RTX 2060 **6 GB**、i5-14400、**16 GB** DDR4-2666。硬碟空間還不知道，先查。
+
+## 這台電腦的限制
+
+Epic 建議 32 GB 記憶體、8 GB 顯示記憶體，這台兩項都不到。素材包本身不大（貼圖在顯示卡上約 0.6 GB），吃重的是編輯器、著色器編譯和光影。
+
+- 動手前先看工作管理員。可用記憶體低於 3 GB 就先存檔，請使用者關掉瀏覽器等程式。
+- 平常用 `s.quality('play')`，全域光照和反射是 Medium，也就是 5.8 的 Lumen Lite。只有拍照時才用 `s.quality('photo')`，拍完切回來。
+- 不要開硬體光線追蹤、Path Tracer 或 MegaLights。不要下載 City Sample。
+- Fab 素材選 2K 貼圖，一次匯入一個，看過記憶體再加下一個。
+- MetaHuman 先放一個並量測，再決定能放幾個；遠處的路人用簡化模型。
+- 編輯器因記憶體不足關閉時，重開後再執行 `s.run()`，會從停下的地方繼續。
 
 前一版是 three.js 網頁遊戲。使用者覺得還不夠真實，所以改用 UE5。這個素材包是從網頁版轉出來的**起點**，不是成品。
 
@@ -32,7 +43,7 @@ UV0 是表面貼圖，UV1 指向調色盤 `T_Palette_BCE`（顏色＋發光）�
 2. 關閉編輯器，把 `Config/Shibuya-DefaultEngine.ini` 併入 `Config/DefaultEngine.ini`，再打開。第一次編譯著色器會比較久。
 3. 在編輯器裡執行 Python：`import shibuya_import as s; s.run()`。範圍可調，例如先用小範圍試：`s.run(metres=30, radius=20, shop_radius=10, city_radius=60)`。
 4. 讀 `Saved/shibuya_import.log`。中斷後再執行一次 `s.run()`，會從停下的地方繼續。
-5. `s.shot('gate')`、`s.shot('street')`、`s.shot('shop')` 拍照（在 `Saved/Screenshots`），**自己打開圖片看**，再向使用者報告。
+5. `s.shot('gate')` 拍照（在 `Saved/Screenshots`）。要等幾秒圖片才會出現，出現後再拍 `street`、`shop`，最後 `s.quality('play')`。**自己打開圖片看**，再向使用者報告。
 6. 沒問題後，把預設地圖設成 `/Game/Shibuya/Maps/CenterGai`，請使用者按 Play 走走看。
 
 **這個腳本還沒有在真的 Unreal 裡跑過。** 它是依 5.6 的 Python API 寫的，已在編輯器外檢查過屬性名稱、參數型別、擺放位置和 HLSL 語法。最可能要修的地方：
@@ -55,7 +66,7 @@ UV0 是表面貼圖，UV1 指向調色盤 `T_Palette_BCE`（顏色＋發光）�
 - 從大門走到約 100 m 處，不會穿牆、掉落或卡住；門口可以走進店裡。
 - 沒有缺材質、浮空、閃爍的表面；招牌文字方向正確。
 - 白天和夜晚（`s.time_of_day('night')`）曝光都自然。
-- 1080p、DLSS 或 TSR 開啟時，目標 60 FPS；達不到就說明瓶頸在哪裡。
+- 1080p、DLSS 或 TSR 開啟時，先求穩定 30 FPS，再試 60；達不到就說明瓶頸在哪裡。
 
 ## 接下來依序做
 
