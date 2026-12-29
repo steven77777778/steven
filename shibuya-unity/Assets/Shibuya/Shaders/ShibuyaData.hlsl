@@ -33,7 +33,7 @@ float2 WindowRoom(float2 uv, float3 view, out float blind, out float lit)
     float3 d = float3(-view.xy, max(view.z, 0.03)); float2 p = f * size, wall = lerp(p, size - p, step(0.0, d.xy)) / (abs(d.xy) + 0.0001);
     float t = min(depth / d.z, min(wall.x, wall.y)), z = clamp(d.z * t, 0.0, depth), focal = depth * 0.82; float2 q = (p + d.xy * t) / size, c = float2(0.5, 0.46);
     q = clamp(c + (q - c) * focal / (focal + z), 0.006, 0.994); float room = floor(h.x * 15.99);
-    blind = h.y > 0.55 && f.y < (h.y - 0.55) * 1.6 ? lerp(1.0, 0.72, step(0.5, frac(f.y * 46.0))) : 0.0; lit = h.z > 0.35 ? 1.0 : 0.12;
+    blind = h.y > 0.55 && f.y < (h.y - 0.55) * 1.6 ? lerp(1.0, 0.72, step(0.5, frac(f.y * 46.0))) : 0.0; lit = h.z > 0.45 ? 0.3 + 1.2 * frac(h.z * 11.0) : 0.05; // some offices are empty, and no two are equally bright
     return (float2(fmod(room, 4.0), floor(room / 4.0)) + q) / 4.0;
 }
 

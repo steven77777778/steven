@@ -68,7 +68,7 @@ public class ShibuyaPeople : MonoBehaviour
         // black or nearly black hair for most, dyed brown for some
         float q = c.dark ? R() * .8f : R(), aim = q < .8f ? .016f + R() * .02f : q < .95f ? .045f + R() * .03f : .11f, grey = q < .8f ? .6f : .15f, l = c.hair1.x * .3f + c.hair1.y * .6f + c.hair1.z * .1f, dark = Mathf.Min(1, aim / Mathf.Max(l, 1e-3f));
         Vector4 Tone(Vector3 h) { float y = h.x * .3f + h.y * .6f + h.z * .1f; return Vector3.Lerp(h, new Vector3(1.08f, .98f, .92f) * y, grey) * dark; } head.SetVector(Hair0, Tone(c.hair0)); head.SetVector(Hair1, Tone(c.hair1)); hair.SetVector(Hair0, Tone(c.hair0)); hair.SetVector(Hair1, Tone(c.hair1));
-        float bright = .9f + R() * .14f, warm = (R() - .5f) * .05f; var skin = new Vector4(bright * (1 + warm), bright, bright * (1 - warm), 1); foreach (var m in b.paint) m.SetVector(Skin, skin);
+        float bright = .66f + R() * .12f, warm = (R() - .5f) * .05f; var skin = new Vector4(bright * (1 + warm), bright, bright * (1 - warm), 1); foreach (var m in b.paint) m.SetVector(Skin, skin);
     }
 
     public int Pick(string kind, bool female, int n = -1) { if (!clips.TryGetValue(kind + (female ? 1 : 0), out var l) && !clips.TryGetValue(kind + (female ? 0 : 1), out l)) return 0; return l[n >= 0 ? Mathf.Min(n, l.Count - 1) : random.Next(l.Count)]; }

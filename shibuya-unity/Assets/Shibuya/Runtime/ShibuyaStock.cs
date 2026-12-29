@@ -18,10 +18,11 @@ public class ShibuyaStock : MonoBehaviour
     public void Show(bool on)
     {
         if (on == Open) return;
-        if (!on) { if (work != null) StopCoroutine(work); work = null; if (Application.isPlaying) Destroy(box.gameObject); else DestroyImmediate(box.gameObject); box = null; return; }
+        if (!on) { if (work != null) StopCoroutine(work); work = null; if (Application.isPlaying && isActiveAndEnabled) StartCoroutine(Clear(box)); else if (Application.isPlaying) Destroy(box.gameObject); else DestroyImmediate(box.gameObject); box = null; return; }
         box = new GameObject("Articles") { hideFlags = HideFlags.DontSave | HideFlags.NotEditable | HideFlags.HideInHierarchy }.transform; box.SetParent(transform, false);
-        if (Application.isPlaying) work = StartCoroutine(Fill(150)); else for (var i = Fill(int.MaxValue); i.MoveNext();) { }
+        if (Application.isPlaying) work = StartCoroutine(Fill(60)); else for (var i = Fill(int.MaxValue); i.MoveNext();) { }
     }
+    static IEnumerator Clear(Transform old) { while (old && old.childCount > 0) { for (int i = old.childCount - 1, n = 0; i >= 0 && n < 80; i--, n++) Destroy(old.GetChild(i).gameObject); yield return null; } if (old) Destroy(old.gameObject); }
     IEnumerator Fill(int perFrame)
     {
         int n = 0;
