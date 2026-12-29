@@ -10,7 +10,7 @@ public class ShibuyaStock : MonoBehaviour
     [Serializable] public class Lot { public Mesh mesh; public Material[] materials; public float[] trs; public int[] article; public bool solid, shadow; }
     public Lot[] lots = new Lot[0]; [Tooltip("also visible while editing")] public bool preview = true;
     Transform box; Coroutine work;
-    public bool Open => box != null;
+    public bool Open => box != null; public bool Complete => box != null && work == null;
     public int Count { get { int n = 0; foreach (var l in lots) n += l.article.Length; return n; } }
 
     void OnEnable() { if (!Application.isPlaying && preview) Show(true); }
@@ -29,7 +29,7 @@ public class ShibuyaStock : MonoBehaviour
             for (int i = 0; i < l.article.Length; i++)
             {
                 var g = new GameObject(l.mesh.name) { hideFlags = box.gameObject.hideFlags, layer = gameObject.layer }; g.transform.SetParent(box, false); Place(g.transform, l.trs, i);
-                g.AddComponent<MeshFilter>().sharedMesh = l.mesh; var r = g.AddComponent<MeshRenderer>(); r.sharedMaterials = l.materials; r.lightProbeUsage = LightProbeUsage.BlendProbes; r.shadowCastingMode = l.shadow ? ShadowCastingMode.On : ShadowCastingMode.Off; r.motionVectorGenerationMode = MotionVectorGenerationMode.Camera; r.SetShaderUserValue((uint)l.article[i]);
+                g.AddComponent<MeshFilter>().sharedMesh = l.mesh; var r = g.AddComponent<MeshRenderer>(); r.sharedMaterials = l.materials; r.lightProbeUsage = LightProbeUsage.BlendProbes; r.staticShadowCaster = true; r.shadowCastingMode = l.shadow ? ShadowCastingMode.On : ShadowCastingMode.Off; r.motionVectorGenerationMode = MotionVectorGenerationMode.Camera; r.SetShaderUserValue((uint)l.article[i]);
                 if (l.solid) { var c = g.AddComponent<BoxCollider>(); c.center = l.mesh.bounds.center; c.size = l.mesh.bounds.size; }
                 if (++n % perFrame == 0) yield return null;
             }

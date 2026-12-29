@@ -31,7 +31,7 @@ public static partial class Shibuya
     static GameObject Put(string mesh, Transform parent, V3 at, Quaternion turn, V3 scale, bool still = true)
     {
         var m = MeshOf(mesh); var g = new GameObject(mesh); g.transform.SetParent(parent, false); g.transform.SetPositionAndRotation(at, turn); g.transform.localScale = scale; g.AddComponent<MeshFilter>().sharedMesh = m; var r = g.AddComponent<MeshRenderer>(); r.sharedMaterials = LooksOf(mesh); bool glass = mesh.EndsWith("__glass");
-        r.receiveGI = ReceiveGI.LightProbes; r.lightProbeUsage = LightProbeUsage.BlendProbes; r.motionVectorGenerationMode = still ? MotionVectorGenerationMode.Camera : MotionVectorGenerationMode.Object; r.shadowCastingMode = glass ? ShadowCastingMode.Off : ShadowCastingMode.On;
+        r.receiveGI = ReceiveGI.LightProbes; r.lightProbeUsage = LightProbeUsage.BlendProbes; r.motionVectorGenerationMode = still ? MotionVectorGenerationMode.Camera : MotionVectorGenerationMode.Object; r.staticShadowCaster = still; r.shadowCastingMode = glass ? ShadowCastingMode.Off : ShadowCastingMode.On;
         if (still) GameObjectUtility.SetStaticEditorFlags(g, (glass ? 0 : StaticEditorFlags.ContributeGI) | StaticEditorFlags.ReflectionProbeStatic); return g;
     }
     static List<GameObject> PutAll(ShibuyaData.Group g, Transform parent)
@@ -77,11 +77,11 @@ public static partial class Shibuya
     static Light CeilingLight(ShibuyaData.Lamp d, Transform parent, float range)
     {
         var g = new GameObject("Ceiling light"); g.transform.SetParent(parent); V3 along = ShibuyaData.V(d.along); g.transform.SetPositionAndRotation(ShibuyaData.V(d.at), Quaternion.LookRotation(V3.down, V3.Cross(V3.down, along))); var l = g.AddComponent<Light>(); l.type = LightType.Rectangle; var h = g.AddComponent<HDAdditionalLightData>(); HDAdditionalLightData.InitDefaultHDAdditionalLightData(h);
-        l.areaSize = new Vector2(d.size[0], d.size[1]); l.lightUnit = LightUnit.Lumen; l.intensity = LightUnitUtils.ConvertIntensity(l, d.lumens, LightUnit.Lumen, LightUnit.Nits); l.color = new Color(d.color[0], d.color[1], d.color[2]); l.useColorTemperature = false; h.range = range; h.fadeDistance = 60; h.shadowFadeDistance = 18; h.affectsVolumetric = false; h.SetShadowResolutionOverride(true); h.SetShadowResolution(512); l.shadows = LightShadows.Soft; l.lightmapBakeType = LightmapBakeType.Mixed; return l;
+        l.areaSize = new Vector2(d.size[0], d.size[1]); l.lightUnit = LightUnit.Lumen; l.intensity = LightUnitUtils.ConvertIntensity(l, d.lumens, LightUnit.Lumen, LightUnit.Nits); l.color = new Color(d.color[0], d.color[1], d.color[2]); l.useColorTemperature = false; h.range = range; h.fadeDistance = 60; h.shadowFadeDistance = 45; h.shadowUpdateMode = ShadowUpdateMode.OnDemand; h.affectsVolumetric = false; h.SetShadowResolutionOverride(true); h.SetShadowResolution(512); l.shadows = LightShadows.Soft; l.lightmapBakeType = LightmapBakeType.Mixed; return l;
     }
     static Light StreetLamp(V3 at, Transform parent)
     {
-        var g = new GameObject("Street lamp"); g.transform.SetParent(parent); g.transform.position = at; var l = g.AddComponent<Light>(); l.type = LightType.Point; var h = g.AddComponent<HDAdditionalLightData>(); HDAdditionalLightData.InitDefaultHDAdditionalLightData(h); l.lightUnit = LightUnit.Lumen; l.intensity = LightUnitUtils.ConvertIntensity(l, 6500, LightUnit.Lumen, LightUnit.Candela); l.color = new Color(1, .9f, .76f); l.useColorTemperature = false; h.range = 18; h.fadeDistance = 120; h.shadowFadeDistance = 30; h.SetShadowResolutionOverride(true); h.SetShadowResolution(256); l.shadows = LightShadows.Soft; l.lightmapBakeType = LightmapBakeType.Mixed; return l;
+        var g = new GameObject("Street lamp"); g.transform.SetParent(parent); g.transform.position = at; var l = g.AddComponent<Light>(); l.type = LightType.Point; var h = g.AddComponent<HDAdditionalLightData>(); HDAdditionalLightData.InitDefaultHDAdditionalLightData(h); l.lightUnit = LightUnit.Lumen; l.intensity = LightUnitUtils.ConvertIntensity(l, 6500, LightUnit.Lumen, LightUnit.Candela); l.color = new Color(1, .9f, .76f); l.useColorTemperature = false; h.range = 18; h.fadeDistance = 120; h.shadowFadeDistance = 60; h.shadowUpdateMode = ShadowUpdateMode.OnDemand; h.SetShadowResolutionOverride(true); h.SetShadowResolution(256); l.shadows = LightShadows.Soft; l.lightmapBakeType = LightmapBakeType.Mixed; return l;
     }
     static HDAdditionalReflectionData Probe(string name, Transform parent, V3 at, V3 size, Quaternion turn, bool live)
     {
@@ -127,7 +127,7 @@ public static partial class Shibuya
         AssetDatabase.CreateAsset(settings, Made + "/Baking.lighting"); Lightmapping.lightingSettings = settings; bool was = c.night, wet = c.rain; c.baked = false;
         foreach (bool night in new[] { false, true }) // two sets of probes: sunlight that bounces by day must not stay at night
         {
-            string name = night ? "Night" : "Day"; set.TryAddScenario(name); ProbeReferenceVolume.instance.lightingScenario = name; if (ProbeReferenceVolume.instance.lightingScenario != name) throw new Exception("the light cannot be stored as " + name); c.Set(night, false); foreach (var s in c.shops) foreach (var l in s.lights) l.enabled = true; AssetDatabase.SaveAssets(); yield return null; double t = EditorApplication.timeSinceStartup;
+            string name = night ? "Night" : "Day"; set.TryAddScenario(name); ProbeReferenceVolume.instance.lightingScenario = name; if (ProbeReferenceVolume.instance.lightingScenario != name) throw new Exception("the light cannot be stored as " + name); c.Set(night, false); foreach (var s in c.shops) foreach (var l in s.lights) l.gameObject.SetActive(true); AssetDatabase.SaveAssets(); yield return null; double t = EditorApplication.timeSinceStartup;
             if (Application.isBatchMode) { if (!Lightmapping.Bake()) throw new Exception("baking failed, see the Unity log"); }
             else { if (!Lightmapping.BakeAsync()) throw new Exception("baking did not start, see the Unity log"); while (Lightmapping.isRunning) { EditorUtility.DisplayProgressBar("Shibuya", "light: " + name, Lightmapping.buildProgress); yield return null; } EditorUtility.ClearProgressBar(); }
             Log($"light {name}: {EditorApplication.timeSinceStartup - t:0} s");
