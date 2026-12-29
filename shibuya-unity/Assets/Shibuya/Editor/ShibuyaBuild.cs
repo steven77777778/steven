@@ -28,11 +28,13 @@ public static partial class Shibuya
     }
     static bool Bulky(Mesh m, V3 scale) { var s = V3.Scale(m.bounds.size, scale); return s.y > .35f && s.x > .4f && s.z > .4f && !new[] { "glass", "leaf", "bush", "lantern", "panel" }.Any(m.name.Contains); }
 
+    // small things and lamps with a light of their own: the baker can do without them
+    static readonly string[] Unbaked = { "SM_chiller", "SM_guard", "SM_ac", "SM_mh", "SM_cam", "SM_pb", "SM_planter", "SM_bollard", "SM_bike", "SM_cone", "SM_ub", "SM_pole", "SM_lamp", "SM_plamp", "SM_bush", "SM_mailbox", "SM_bin", "SM_hachiko" };
     static GameObject Put(string mesh, Transform parent, V3 at, Quaternion turn, V3 scale, bool still = true)
     {
         var m = MeshOf(mesh); var g = new GameObject(mesh); g.transform.SetParent(parent, false); g.transform.SetPositionAndRotation(at, turn); g.transform.localScale = scale; g.AddComponent<MeshFilter>().sharedMesh = m; var r = g.AddComponent<MeshRenderer>(); r.sharedMaterials = LooksOf(mesh); bool glass = mesh.EndsWith("__glass");
         r.receiveGI = ReceiveGI.LightProbes; r.lightProbeUsage = LightProbeUsage.BlendProbes; r.motionVectorGenerationMode = still ? MotionVectorGenerationMode.Camera : MotionVectorGenerationMode.Object; r.staticShadowCaster = still; r.shadowCastingMode = glass ? ShadowCastingMode.Off : ShadowCastingMode.On;
-        if (still) GameObjectUtility.SetStaticEditorFlags(g, (glass ? 0 : StaticEditorFlags.ContributeGI) | StaticEditorFlags.ReflectionProbeStatic); return g;
+        if (still) GameObjectUtility.SetStaticEditorFlags(g, (glass || Unbaked.Any(mesh.StartsWith) ? 0 : StaticEditorFlags.ContributeGI) | StaticEditorFlags.ReflectionProbeStatic); return g;
     }
     static List<GameObject> PutAll(ShibuyaData.Group g, Transform parent)
     {
