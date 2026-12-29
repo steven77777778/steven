@@ -140,7 +140,7 @@ public static partial class Shibuya
     static void Shower(ShibuyaCity c)
     {
         var file = Made + "/Rain.asset"; var p = AssetDatabase.LoadAssetAtPath<VolumeProfile>(file); if (!p) { p = ScriptableObject.CreateInstance<VolumeProfile>(); AssetDatabase.CreateAsset(p, file); } RainProfile(p); if (!c.wet) { c.wet = new GameObject("Rain").AddComponent<Volume>(); c.wet.transform.SetParent(c.day.transform.parent); c.wet.isGlobal = true; c.wet.priority = 1.5f; c.wet.weight = 0; } c.wet.sharedProfile = p;
-        var path = Made + "/Materials/Rain_Drop.mat"; var m = AssetDatabase.LoadAssetAtPath<Material>(path); if (!m) AssetDatabase.CreateAsset(m = new Material(UnityEngine.Shader.Find("HDRP/Unlit")), path); m.SetColor("_UnlitColor", new Color(.82f, .86f, .9f, .2f)); m.SetFloat("_DoubleSidedEnable", 1); HDMaterial.SetSurfaceType(m, true); HDMaterial.ValidateMaterial(m); EditorUtility.SetDirty(m); c.drop = m;
+        var path = Made + "/Materials/Rain_Drop.mat"; var m = AssetDatabase.LoadAssetAtPath<Material>(path); if (!m) AssetDatabase.CreateAsset(m = new Material(UnityEngine.Shader.Find("HDRP/Unlit")), path); var soft = AssetDatabase.LoadAssetAtPath<Texture2D>(Made + "/Drop.asset"); if (!soft) { soft = new Texture2D(8, 64, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Clamp }; for (int y = 0; y < 64; y++) for (int x = 0; x < 8; x++) soft.SetPixel(x, y, new Color(1, 1, 1, Mathf.Sin((x + .5f) / 8 * Mathf.PI) * Mathf.Pow(Mathf.Sin((y + .5f) / 64 * Mathf.PI), .7f))); soft.Apply(true); AssetDatabase.CreateAsset(soft, Made + "/Drop.asset"); } m.SetTexture("_UnlitColorMap", soft); m.SetColor("_UnlitColor", new Color(.82f, .86f, .9f, .34f)); m.SetFloat("_DoubleSidedEnable", 1); HDMaterial.SetSurfaceType(m, true); HDMaterial.ValidateMaterial(m); EditorUtility.SetDirty(m); c.drop = m;
     }
     static void NightProfile(VolumeProfile p)
     {
@@ -221,20 +221,20 @@ public static partial class Shibuya
         IEnumerator Frames(int n) { for (int i = 0; i < n; i++) { cam.Render(); EditorApplication.QueuePlayerLoopUpdate(); yield return null; } }
         try
         {
-            c.live = true; int done = 0, all = c.probes.Length + c.shops.Length; var pictures = new Cubemap[2][] { new Cubemap[all], new Cubemap[all] };
-            foreach (bool night in new[] { false, true })
+            c.live = true; int done = 0, all = c.probes.Length + c.shops.Length; var pictures = new[] { new Cubemap[all], new Cubemap[all], new Cubemap[c.probes.Length] };
+            for (int sort = 0; sort < 3; sort++) // day, night, rain by day (streets only)
             {
-                c.Set(night, false); foreach (var s in c.shops) foreach (var l in s.lights) if (l) l.gameObject.SetActive(true); var text = new System.Text.StringBuilder(); for (var go = Frames(40); go.MoveNext();) yield return go.Current;
-                for (int i = 0; i < Mathf.Min(all, most); i++)
+                bool night = sort == 1; if (sort == 2 && !c.wet) break; var when = sort == 0 ? "day" : sort == 1 ? "night" : "rain"; c.Set(night, sort == 2); foreach (var s in c.shops) foreach (var l in s.lights) if (l) l.gameObject.SetActive(true); var text = new System.Text.StringBuilder(); for (var go = Frames(40); go.MoveNext();) yield return go.Current;
+                for (int i = 0; i < Mathf.Min(pictures[sort].Length, most); i++)
                 {
                     bool road = i < c.probes.Length; var s = road ? null : c.shops[i - c.probes.Length]; var p = road ? c.probes[i] : s.probe; if (!p) continue; bool open = s != null && s.stock && s.stock.Open; if (s != null && s.stock && !open) s.stock.Show(true); if (s != null) foreach (var l in s.lights) l.GetComponent<HDAdditionalLightData>().RequestShadowMapRendering(); p.enabled = true; cam.transform.SetPositionAndRotation(p.transform.position, p.transform.rotation); cam.cullingMask = ~(1 << ShibuyaPeople.Moving); for (var go = Frames(3); go.MoveNext();) yield return go.Current;
-                    p.RequestRenderNextUpdate(); for (var go = Frames(2); go.MoveNext();) yield return go.Current; var seen = p.realtimeTexture; if (!seen) { Debug.LogWarning("no reflection " + p.name); continue; } int w = seen.width; var cube = new Cubemap(w, TextureFormat.RGBAHalf, true) { name = $"{(night ? "night" : "day")}_{i:000}", filterMode = FilterMode.Trilinear }; var sum = new V3[6]; V3 mean = default; float space = 0;
+                    p.RequestRenderNextUpdate(); for (var go = Frames(2); go.MoveNext();) yield return go.Current; var seen = p.realtimeTexture; if (!seen) { Debug.LogWarning("no reflection " + p.name); continue; } int w = seen.width; var cube = new Cubemap(w, TextureFormat.RGBAHalf, true) { name = $"{when}_{i:000}", filterMode = FilterMode.Trilinear }; var sum = new V3[6]; V3 mean = default; float space = 0;
                     for (int f = 0; f < 6; f++)
                     {
                         var ask = AsyncGPUReadback.Request(seen, 0, 0, w, 0, w, f, 1, TextureFormat.RGBAHalf); ask.WaitForCompletion(); if (ask.hasError) throw new Exception("the graphics card does not give the picture back"); var d = ask.GetData<ushort>(); cube.SetPixelData(d, 0, (CubemapFace)f);
                         for (int y = 0; y < w; y += 2) for (int x = 0; x < w; x += 2) { float u = (x + 1f) / w * 2 - 1, v = (y + 1f) / w * 2 - 1, r2 = 1 + u * u + v * v, sr = 1 / (r2 * Mathf.Sqrt(r2)); var n = (f switch { 0 => new V3(1, -v, -u), 1 => new V3(-1, -v, u), 2 => new V3(u, 1, v), 3 => new V3(u, -1, -v), 4 => new V3(u, -v, 1), _ => new V3(-u, -v, -1) }).normalized; int k = (y * w + x) * 4; var q = new V3(Mathf.HalfToFloat(d[k]), Mathf.HalfToFloat(d[k + 1]), Mathf.HalfToFloat(d[k + 2])); mean += q * sr; space += sr; for (int a = 0; a < 6; a++) sum[a] += q * (sr * Mathf.Max(0, V3.Dot(n, axes[a]))); }
                     }
-                    cube.Apply(true); EditorUtility.CompressCubemapTexture(cube, TextureFormat.BC6H, UnityEditor.TextureCompressionQuality.Normal); var file = $"{dir}/{cube.name}.asset"; AssetDatabase.CreateAsset(cube, file); pictures[night ? 1 : 0][i] = cube; if (s != null && s.stock && !open) s.stock.Show(false);
+                    cube.Apply(true); EditorUtility.CompressCubemapTexture(cube, TextureFormat.BC6H, UnityEditor.TextureCompressionQuality.Normal); var file = $"{dir}/{cube.name}.asset"; AssetDatabase.CreateAsset(cube, file); pictures[sort][i] = cube; if (s != null && s.stock && !open) s.stock.Show(false);
                     if (road || i % 40 == 0) // the same light as the baked probes know it: a white ball that nothing else shines on
                     {
                         float Grey(V3 q) => q.x * .2126f + q.y * .7152f + q.z * .0722f; float scale = 4 * Mathf.PI / space / Mathf.PI; var lights = UnityEngine.Object.FindObjectsByType<Light>().Where(l => l.enabled && l.gameObject.activeInHierarchy).ToArray(); foreach (var l in lights) l.enabled = false; vol.weight = 1; ball.SetActive(true); ball.transform.position = p.transform.position; cam.cullingMask = 1 << 28; var baked = new float[6];
@@ -244,9 +244,9 @@ public static partial class Shibuya
                     }
                     if (++done % 20 == 0) { EditorUtility.DisplayProgressBar("Shibuya", "reflections", done / 2f / all); Resources.UnloadUnusedAssets(); }
                 }
-                Log($"reflections {(night ? "night" : "day")}, in candela per square metre:{text}");
+                Log($"reflections {when}, in candela per square metre:{text}");
             }
-            if (most >= all) { int r = c.probes.Length; c.byDay = pictures[0].Take(r).ToArray(); c.byNight = pictures[1].Take(r).ToArray(); for (int i = 0; i < c.shops.Length; i++) { c.shops[i].byDay = pictures[0][r + i]; c.shops[i].byNight = pictures[1][r + i]; } }
+            if (most >= all) { int r = c.probes.Length; c.byDay = pictures[0].Take(r).ToArray(); c.byNight = pictures[1].Take(r).ToArray(); c.byRain = pictures[2]; for (int i = 0; i < c.shops.Length; i++) { c.shops[i].byDay = pictures[0][r + i]; c.shops[i].byNight = pictures[1][r + i]; } }
         }
         finally { c.live = false; c.Set(was, rain); EditorUtility.ClearProgressBar(); ShaderUtil.allowAsyncCompilation = slow; cam.targetTexture = null; UnityEngine.Object.DestroyImmediate(cam.gameObject); UnityEngine.Object.DestroyImmediate(vol.gameObject); UnityEngine.Object.DestroyImmediate(ball); rt.Release(); UnityEngine.Object.DestroyImmediate(rt); }
         EditorUtility.SetDirty(c); EditorSceneManager.MarkSceneDirty(c.gameObject.scene); EditorSceneManager.SaveScene(c.gameObject.scene); AssetDatabase.SaveAssets(); long size = Directory.GetFiles(dir, "*.asset").Sum(f => new FileInfo(f).Length); Log($"reflections: {size >> 20} MB");
