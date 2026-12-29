@@ -139,7 +139,9 @@ public static partial class Shibuya
         if (!set) { set = ScriptableObject.CreateInstance<ProbeVolumeBakingSet>(); typeof(ProbeVolumeBakingSet).GetMethod("SetDefaults", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public)?.Invoke(set, null); AssetDatabase.CreateAsset(set, file); }
         set.minDistanceBetweenProbes = quick ? 3 : 1; set.simplificationLevels = 3; set.skyOcclusion = true; set.skyOcclusionBakingSamples = quick ? 64 : 512; set.TryAddScene(AssetDatabase.AssetPathToGUID(scene.path)); EditorUtility.SetDirty(set); var first = NewCamera("Start"); first.gameObject.hideFlags = HideFlags.DontSave; var small = new RenderTexture(64, 64, 24); first.targetTexture = small; first.Render(); yield return null; first.targetTexture = null; UnityEngine.Object.DestroyImmediate(first.gameObject); UnityEngine.Object.DestroyImmediate(small); // the probe system starts with the first picture
         ProbeReferenceVolume.instance.SetActiveBakingSet(set);
-        var settings = new LightingSettings { name = "Shibuya", bakedGI = true, lightmapper = LightingSettings.Lightmapper.ProgressiveGPU, mixedBakeMode = MixedLightingMode.IndirectOnly, indirectSampleCount = quick ? 32 : 256, environmentSampleCount = quick ? 32 : 256, maxBounces = 3 }; 
+        if (times.Length > 1 || quick) // light of another layout must go first, otherwise Unity bakes nothing at all, says so in one warning only and reports success
+        { var clear = typeof(AdaptiveProbeVolumes).GetMethod("Clear", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public, null, Type.EmptyTypes, null) ?? throw new Exception("the old light cannot be cleared"); clear.Invoke(null, null); foreach (var f in Directory.GetFiles(Made, "Probes*.bytes")) AssetDatabase.DeleteAsset(f.Replace('\\', '/')); }
+        var settings = new LightingSettings { name = "Shibuya", bakedGI = true, lightmapper = LightingSettings.Lightmapper.ProgressiveGPU, mixedBakeMode = MixedLightingMode.IndirectOnly, lightmapMaxSize = 256, /* size of the colour and light pictures that the baker takes of every object: 1024 needed 11.6 GB */ indirectSampleCount = quick ? 32 : 256, environmentSampleCount = quick ? 32 : 256, maxBounces = 3 }; 
 #pragma warning disable 618 // the old realtime method must stay off as long as the setting exists
         settings.realtimeGI = false;
 #pragma warning restore 618
@@ -149,17 +151,18 @@ public static partial class Shibuya
             string name = night ? "Night" : "Day"; set.TryAddScenario(name); ProbeReferenceVolume.instance.lightingScenario = name; if (ProbeReferenceVolume.instance.lightingScenario != name) throw new Exception("the light cannot be stored as " + name); c.Set(night, false); foreach (var s in c.shops) foreach (var l in s.lights) l.gameObject.SetActive(true); AssetDatabase.SaveAssets(); yield return null; double t = EditorApplication.timeSinceStartup; var start = DateTime.UtcNow; var said = new List<string>(); void Hear(string s, string _, LogType kind) { if (kind != LogType.Log && said.Count < 12) said.Add(s.Split('\n')[0]); } Application.logMessageReceived += Hear;
             if (Application.isBatchMode) { if (!Lightmapping.Bake()) throw new Exception("baking failed, see the Unity log"); }
             else { if (!Lightmapping.BakeAsync()) throw new Exception("baking did not start, see the Unity log"); while (Lightmapping.isRunning) { EditorUtility.DisplayProgressBar("Shibuya", "light: " + name, Lightmapping.buildProgress); yield return null; } EditorUtility.ClearProgressBar(); }
-            Application.logMessageReceived -= Hear; Log($"light {name}: {EditorApplication.timeSinceStartup - t:0} s, {Stored(name, start)}{(said.Count > 0 ? "\n    Unity says: " + string.Join("\n    ", said) : "")}");
+            Application.logMessageReceived -= Hear; Log($"light {name}: {EditorApplication.timeSinceStartup - t:0} s, {Stored(name, start)}{(said.Count > 0 ? "\n    Unity says: " + string.Join("\n    ", said) : "")}"); if (problem) { problem = false; throw new Exception("the baked light is not there"); }
         }
         c.baked = true; c.Set(was, wet); EditorUtility.SetDirty(c); EditorSceneManager.MarkSceneDirty(scene); EditorSceneManager.SaveScene(scene);
     }
 
     /// <summary>Unity reports success even when no light was stored, so look into the file: 128 bricks of 64 probes, first red, green, blue and one more value, all with 16 bits</summary>
+    static bool problem;
     static string Stored(string name, DateTime since)
     {
         var file = $"{Made}/Probes-{name}.CellData.bytes"; if (!File.Exists(file)) return "NOTHING WAS STORED"; bool old = File.GetLastWriteTimeUtc(file) < since; var d = File.ReadAllBytes(file); var light = new List<float>(); long all = 0; const int half = 65536;
         for (int c = 0; c + half * 2 <= d.Length; c += half * 2) for (int i = 0; i < half; i += 8 * 7) { float r = Mathf.HalfToFloat(BitConverter.ToUInt16(d, c + i / 8 * 8)), g = Mathf.HalfToFloat(BitConverter.ToUInt16(d, c + i / 8 * 8 + 2)); all++; if (r + g > 1e-4f) light.Add(g); } light.Sort();
-        return $"{(old ? "THE FILE IS OLD, nothing new was stored; " : "")}{light.Count * 100f / Mathf.Max(1, all):0} % of the probes have light{(light.Count > 0 ? $", middle {light[light.Count / 2]:0.00}, bright {light[light.Count * 95 / 100]:0.0}" : "")}";
+        if (old || light.Count < all / 20) problem = true; return $"{(old ? "THE FILE IS OLD, nothing new was stored; " : "")}{light.Count * 100f / Mathf.Max(1, all):0} % of the probes have light{(light.Count > 0 ? $", middle {light[light.Count / 2]:0.00}, bright {light[light.Count * 95 / 100]:0.0}" : "")}";
     }
 
     // ---- pictures
