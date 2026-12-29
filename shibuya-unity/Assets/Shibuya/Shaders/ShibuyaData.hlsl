@@ -91,6 +91,10 @@ void GetSurfaceAndBuiltinData(FragInputs input, float3 V, inout PositionInputs p
 #else
     float3 scan = TAKE(_BaseColorMap, uv).rgb, orm = TAKE(_MaskMap, uv).rgb; n = TAKE(_NormalMap, uv).rgb * 2.0 - 1.0; n.xy *= _ShibuyaRough.z; glow = (_ShibuyaCells.w > 0.5 ? paint.rgb * paint.a : scan) * nits;
     color = min(paint.rgb * scan * _ShibuyaTint.rgb, 0.9); rough *= _ShibuyaRough.x + _ShibuyaRough.y * orm.g; metal = saturate(metal + orm.b); ao = orm.r; if (_ShibuyaOutdoor.z > 9.5) color *= 0.06; // dark glass in front of the lamps
+    if (_ShibuyaOutdoor.x > 0.0) // metal of the street is painted, anodised or zinc plated and weathered: bare metal would mirror the blue sky
+    {
+        float coat = metal * smoothstep(0.12, 0.3, rough); color *= lerp(1.0, 0.62, coat); metal *= lerp(1.0, 0.22, coat); rough = lerp(rough, max(rough, 0.48), coat);
+    }
     if (_ShibuyaOutdoor.x > 0.0) // dirt that does not repeat with the texture: large patches, and splashes on the lowest half metre of walls
     {
         float2 q = abs(N.y) > 0.6 ? place.xz : float2(place.x + place.z, place.y * 0.6); float blotch = Noise(q * 0.37) * 0.6 + Noise(q * 1.9) * 0.4; color *= lerp(1.0, 0.74 + 0.42 * blotch, _ShibuyaOutdoor.x);
