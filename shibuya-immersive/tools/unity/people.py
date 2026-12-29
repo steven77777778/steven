@@ -56,7 +56,7 @@ def pictures(k):
 # ------------------------------------------------------------------ where one can walk
 def nav():
     from scipy import ndimage; from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import dijkstra
-    raw = open(WORLD, 'rb').read(); raw = gzip.decompress(raw) if raw[:2] == b'\x1f\x8b' else raw; n = struct.unpack('<I', raw[:4])[0]; H = json.loads(raw[4:4 + n]); o, l = H['grid']['d']; g = np.frombuffer(raw, 'u1', l, 4 + n + o).copy(); w, h = H['grid']['w'], H['grid']['h']; g = g.reshape(h, w); X0, _, Z0, _ = H['bounds']
+    H, raw, start = world(); o, l = H['grid']['d']; g = np.frombuffer(raw, 'u1', l, start + o).copy(); w, h = H['grid']['w'], H['grid']['h']; g = g.reshape(h, w); X0, _, Z0, _ = H['bounds']
     cx, cz = X0 + (np.arange(w) + .5) / 2, Z0 + (np.arange(h) + .5) / 2
     for x, z, r, *_ in H['solids']: r = max(r, .26); i, j = np.abs(cx - x) < r, np.abs(cz - z) < r; J, I = np.nonzero(np.outer(j, i) & (np.hypot(cx[None] - x, cz[:, None] - z) < r)); g[J, I] |= 128
     bad = (g == 0) | (g & 128 > 0); sdf = ndimage.distance_transform_edt(~bad) * .5; nw, nh = w // 2, h // 2; q = g.reshape(nh, 2, nw, 2).transpose(0, 2, 1, 3).reshape(nh, nw, 4); b = (q == 0) | (q & 128 > 0); t = np.where(b, 0, np.where(q == 2, .5, q)).max(-1); ng = np.where((b.sum(-1) > 1) | (t < 1), 0, t).astype('u1'); s = sdf[1::2, 1::2]; near = np.where(s < .7, 5, np.where(s < 1.3, 2, np.where(s < 2.1, 1, 0)))
@@ -77,10 +77,67 @@ def nav():
         f.write(struct.pack('<3I2f', w, h, len(dests), X0, -(Z0 + h / 2))); f.write(np.array([[x, -z] for x, z in dests], '<f4').tobytes()); f.write(g[::-1].tobytes()); f.write(np.minimum(np.round(sdf[::-1] * 20), 255).astype('u1').tobytes()); f.write(F[:, ::-1].tobytes())
     print(f'ground {w} x {h} half metres, {len(dests)} destinations, {(F < 65535).mean():.0%} of the area within reach; crossings {(g & 127 == 3).sum() // 4} m2')
 
+# ------------------------------------------------------------------ cars
+# colour (sRGB), roughness, metal, mode; the shader has the same table (Shaders/ShibuyaCar.hlsl)
+PAINTS = 'paint pblack black rubber frit gap under liner chrome mirror alloy alloyd tyre disc caliper lampblk redin head clearfog drl indic tail brake reverse tailr white plate carpet dash seat seat2 navi gauge led tsign sign deco livery dest busname alu bus busred busfloor busseat yellow cablight'.split() # order of the table in the shader
+PILLAR = dict(jpntaxi=-.05, alphard=.05, prius=-.27, crown=-.19, nbox=-.12, hiace=.68, gtr=-.63, elf=1.5, bus=9) # glass behind the B pillar is tinted
+VERTEX = np.dtype([('p', '<f4', 3), ('n', '<f2', 4), ('t', '<f2', 4), ('uv', '<f4', 2), ('pal', '<f2', 2)])
+def tangent(n): s = np.cross(np.where(np.abs(n[:, 1:2]) < .9, [[0., 1, 0]], [[1., 0, 0]]), n); return np.c_[unit(s), np.ones(len(n))]
+def cars():
+    p = Pak('cars'); d = os.path.join(OUT, 'Assets', 'Shibuya', 'Cars'); os.makedirs(d, exist_ok=True); mats = p.meta['mats']; out = []; total = 0
+    def save(name, P, N, U, A, M, parts):
+        parts = [(s, i) for s, i in parts if len(i)]; I = np.concatenate([i for _, i in parts])[:, ::-1].ravel(); used, ix = np.unique(I, return_inverse=True); v = np.zeros(len(used), VERTEX); q = P[used][:, [2, 1, 0]]; n = unit(N[used][:, [2, 1, 0]]); v['p'] = q; v['n'][:, :3] = n; v['t'] = tangent(n); v['uv'] = U[used]; v['pal'] = np.c_[M[used], A[used]]; wide = len(v) > 65535
+        with open(os.path.join(d, name + '.smesh'), 'wb') as f:
+            f.write(b'SMSH' + struct.pack('<5I6f', 1, len(v), len(ix), int(wide), len(parts), *q.min(0), *q.max(0))); at = 0
+            for s, i in parts: b = s.encode(); f.write(struct.pack('<3I', at, i.size, len(b)) + b); at += i.size
+            f.write(v.tobytes()); f.write(ix.astype('<u4' if wide else '<u2').tobytes())
+        return len(ix) // 3
+    for k, c in p.meta['cars'].items():
+        slots = {}
+        for w in ('', '_w'):
+            P = p.arr(k + w + '.p').reshape(-1, 4); M = P[:, 3].astype(int); own = np.array([PAINTS.index(m) if m in PAINTS else 0 for m in mats])[M]; P = P[:, :3] / 6000.; N = p.arr(k + w + '.n').reshape(-1, 4) / 127.; U = p.arr(k + w + '.uv').reshape(-1, 2) / 65535.; ix = p.arr(k + w + '.ix').astype('i8'); lod = c['wlod' if w else 'lod']; part = lambda r: ix[r[0]:r[0] + r[1]].reshape(-1, 3)
+            for l in range(3):
+                parts = [('Car', part(lod['o'][l]))]
+                if lod['t']: g = part(lod['t'][l]); m = np.array(mats)[M[g[:, 0]]]; back = P[g].mean(1)[:, 0] < PILLAR[k]; parts += [('Glass', g[(m == 'glass') & ~back]), ('Dark', g[(m == 'glass') & back]), ('Front', g[(m == 'wglass') | (m == 'glassp') | (m == 'clear')]), ('Red', g[m == 'red'])]
+                total += save(f'{k}{w}{l}', P, N[:, :3], U, np.clip(N[:, 3], 0, 1), own, parts); slots[w] = slots.get(w, []) + ['|'.join(s for s, i in parts if len(i))]
+        out.append(dict(name=k, length=c['len'], width=c['W'], height=c['H'], radius=c['R'], inset=c['inset'], tyre=c['tw'], dual=c['dual'], axles=c['wh'], slots=slots['']))
+    from PIL import Image; Image.open(io.BytesIO(p.raw('atlas'))).convert('RGBA').save(os.path.join(d, 'atlas.png')); H = world()[0]
+    json.dump(dict(cars=out, routes=routes(H['crosswalks'])), open(os.path.join(d, 'traffic.json'), 'w'), separators=(',', ':')); print(f'{len(out)} cars, {total:,} triangles in all levels')
+def world(): raw = open(WORLD, 'rb').read(); raw = gzip.decompress(raw) if raw[:2] == b'\x1f\x8b' else raw; n = struct.unpack('<I', raw[:4])[0]; return json.loads(raw[4:4 + n]), raw, 4 + n
+def curve(pts):
+    """centripetal Catmull-Rom through the points, one point every half metre"""
+    q = np.array(pts, float); q = np.concatenate([[2 * q[0] - q[1]], q, [2 * q[-1] - q[-2]]]); L = []
+    for a, b, c, e in zip(q, q[1:], q[2:], q[3:]):
+        t0, t1, t2 = (max(np.linalg.norm(y - x) ** .5, 1e-4) for x, y in ((a, b), (b, c), (c, e))); m1 = ((b - a) / t0 - (c - a) / (t0 + t1) + (c - b) / t1) * t1; m2 = ((c - b) / t1 - (e - b) / (t1 + t2) + (e - c) / t2) * t1; s = np.linspace(0, 1, 200, endpoint=False)[:, None]; L.append(b + m1 * s + (3 * (c - b) - 2 * m1 - m2) * s ** 2 + (2 * (b - c) + m1 + m2) * s ** 3)
+    P = np.concatenate(L + [q[-2:-1]]); l = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]; n = int(l[-1] / .5); s = np.linspace(0, l[-1], n + 1); return np.c_[np.interp(s, l, P[:, 0]), np.interp(s, l, P[:, 1])]
+def routes(crossings):
+    N = [[25.6, -240], [25.3, -196], [25, -140], [24.6, -103.8], [24, -91], [20.6, -74], [16.8, -57.7], [12.6, -39], [9.5, -25.6]]; So = [[1.8, 21.5], [-1.2, 33.1], [-4.1, 42.2], [-7.4, 51.1], [-12.3, 62.2], [-13.8, 70.7], [-11.8, 90.4], [-9, 120], [-5, 150], [-3, 200]]; Si = [[-5, 200], [-12, 150], [-22, 118], [-30, 86], [-32.3, 58.5], [-28.4, 42.3], [-24.9, 28.8], [-21.8, 20.3]]; W = [[-34, -3.7], [-42, -5.1], [-54, -6.5], [-68.3, -6.6], [-86, -4.4], [-103, .6], [-124.2, 8.9], [-165, 22], [-206.5, 35.9], [-250, 51]]; E = [[24.5, 4.1], [48.7, 5.7], [80.5, 5.3], [128, .5], [190, -10]]; BK = [[-112.3, -14.6], [-133.9, -25], [-178.1, -44.9], [-214, -62], [-262, -84]]
+    rev = lambda p: p[::-1]; out = []
+    def off(p, d):
+        r = []
+        for i, q in enumerate(p): a, b = p[max(0, i - 1)], p[min(len(p) - 1, i + 1)]; dx, dz = b[0] - a[0], b[1] - a[1]; l = np.hypot(dx, dz); r.append([q[0] + dz / l * d, q[1] - dx / l * d])
+        return r
+    def add(p, share, first):
+        a = curve(p); stops, met, main = [], set(), False
+        for i, (x, z) in enumerate(a):
+            for c in crossings:
+                if c['id'] in met: continue
+                (ax, az), (bx, bz) = c['a'], c['b']; dx, dz = bx - ax, bz - az; t = np.clip(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0, 1)
+                if np.hypot(x - ax - dx * t, z - az - dz * t) >= c['w'] / 2 + .3: continue
+                met.add(c['id'])
+                if c['g'] == 'P':
+                    if not main and c['id'] != 4: main = True; stops.append((i * .5 - 2.2, first))
+                else: stops.append((i * .5 - 1.6, 'C'))
+        out.append(dict(points=[round(float(v), 3) for x, z in a for v in (x, -z)], stops=[round(s, 2) for s, _ in stops], groups=''.join(g for _, g in stops), share=share))
+    for l in (1.75, 5.1): add(off(rev(E), l) + off(W, l), 3, 'B'); add(off(rev(W), l) + off(E, l), 3, 'B')
+    add(off(N, 1.75) + off(So, -1.7), 2, 'A'); add(off(N, 4.9) + off(So, 1.8), 2, 'A'); add(off(Si, 0) + off(rev(N), 1.75), 2, 'A'); add(off(Si, 1.4) + off(rev(N), 4.9), 1.4, 'A')
+    add(off(rev(E), 5.1) + [[9.5, 11.5]] + off(So, 3.2), 1.1, 'B'); add(off(rev(W), 5.1) + [[-5, -9.4]] + off(rev(N), 4.9), 1.2, 'B'); add(off(rev(BK), 2.2) + [[-101, -8.6]] + off(rev(W[:5]), 1.75) + off(E, 1.75), 1.6, 'B'); add(off(rev(E), 1.75) + off(W[:5], 1.75) + [[-100, -6.2]] + off(BK, 2.2), 1.6, 'B'); return out
+
 def main():
     os.makedirs(HOME, exist_ok=True)
     if 'people' in WHAT: bodies()
     if 'nav' in WHAT: nav()
+    if 'cars' in WHAT: cars()
     if 'textures' in WHAT:
         with ProcessPoolExecutor(4) as ex: print(sum(ex.map(pictures, range(4))), 'textures')
 if __name__ == '__main__': main()

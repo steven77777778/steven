@@ -11,11 +11,12 @@ public class ShibuyaCrowd : MonoBehaviour
     class One { public ShibuyaPeople.Body body; public State state; public float x, z, y, yaw, vx, vz, pace, timer, fade, seed, lag, face; public int goal, gait, group = -1, habit; public Post post; public float next; }
     readonly List<One> walkers = new List<One>(), inside = new List<One>(); readonly Dictionary<int, List<One>> squares = new Dictionary<int, List<One>>(); readonly HashSet<int> open = new HashSet<int>(); ShibuyaGround ground; float clock; Vector3 eye; Vector2 look;
     static readonly HashSet<string> Clerks = new HashSet<string> { "f04", "m16", "m02", "f05", "m13" }, Never = new HashSet<string> { "f04", "f01", "f02", "m13", "m14" };
+    public readonly List<Vector2> OnRoad = new List<Vector2>(); // walkers the cars have to wait for
     float R() => people.R();
 
     void Start() { var c = Camera.main; if (c) Fill(c.transform.position, c.transform.forward); }
     void OnDisable() => Empty();
-    public void Empty() { walkers.Clear(); inside.Clear(); open.Clear(); if (people) people.Close(); }
+    public void Empty() { walkers.Clear(); inside.Clear(); open.Clear(); OnRoad.Clear(); if (people) people.Close(); }
     /// <summary>people everywhere around this place at once</summary>
     public void Fill(Vector3 at, Vector3 ahead)
     {
@@ -55,10 +56,10 @@ public class ShibuyaCrowd : MonoBehaviour
     public void Step(float dt, Vector3 at, Vector3 ahead)
     {
         eye = at; look = new Vector2(ahead.x, ahead.z).normalized; clock += dt; var g = ground; foreach (var l in squares.Values) l.Clear(); foreach (var o in walkers) { int k = Square(o.x, o.z); if (!squares.TryGetValue(k, out var l)) squares[k] = l = new List<One>(); l.Add(o); }
-        bool walk = ShibuyaSignals.walk, hurry = ShibuyaSignals.flash || !walk; float left = ShibuyaSignals.left;
+        bool walk = ShibuyaSignals.walk, hurry = ShibuyaSignals.flash || !walk; float left = ShibuyaSignals.left; OnRoad.Clear();
         for (int i = 0; i < walkers.Count; i++)
         {
-            var o = walkers[i]; float x = o.x, z = o.z, dx = 0, dz = 0, want = 0; int here = g.Raw(x, z) & 127; bool crossing = ShibuyaGround.Crossing(here);
+            var o = walkers[i]; float x = o.x, z = o.z, dx = 0, dz = 0, want = 0; int here = g.Raw(x, z) & 127; bool crossing = ShibuyaGround.Crossing(here); if (crossing || here == 2) OnRoad.Add(new Vector2(x, z));
             if ((x - eye.x) * (x - eye.x) + (z - eye.z) * (z - eye.z) > (radius + 6) * (radius + 6)) { if (Appear(o, false)) continue; }
             if (o.state == State.Stand) { if (o.group < 0 && (o.timer -= dt) < 0) o.state = State.Walk; if (o.group >= 0) o.yaw += Bend(o.face - o.yaw) * Mathf.Min(1, dt * 3); o.fade = Mathf.Min(1, o.fade + dt * 1.6f); }
             else
@@ -109,6 +110,12 @@ public class ShibuyaCrowd : MonoBehaviour
     }
     /// <summary>some look at the visitor in passing</summary>
     void Glance(One o, float dt) { float t = 0, ex = eye.x - o.body.root.position.x, ez = eye.z - o.body.root.position.z; if (ex * ex + ez * ez < 14 && o.seed < .4f && o.habit != ShibuyaPeople.Text) { t = Bend(Mathf.Atan2(ex, ez) - o.yaw); t = Mathf.Abs(t) < 1.25f ? Mathf.Clamp(t, -.9f, .9f) : 0; } o.body.look += (t - o.body.look) * Mathf.Min(1, dt * 3.5f); }
+
+    /// <summary>a row of people standing still, to look at them closely</summary>
+    public void Row(int first, int n, Vector3 at, Vector3 right, float yaw, Vector3 eye)
+    {
+        Empty(); people.Open(); for (int i = 0; i < n; i++) { int f = (first + i) % people.cast.faces.Length; var face = people.cast.faces[f]; var b = people.Enter(x => x == face); if (b == null) return; people.Start(b, "idle", R()); people.Place(b, at + right * (i - (n - 1) / 2f), yaw, 1, eye); } people.Flush();
+    }
 
     void Shops(bool first)
     {

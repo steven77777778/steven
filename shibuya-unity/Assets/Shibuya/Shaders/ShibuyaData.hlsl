@@ -46,6 +46,10 @@ void GetSurfaceAndBuiltinData(FragInputs input, float3 V, inout PositionInputs p
     float2 uv = input.texCoord0.xy, pal = input.texCoord3.xy; float3 N = normalize(input.tangentToWorld[2]), T = input.tangentToWorld[0], B = input.tangentToWorld[1];
     float4 paint = TAKE_POINT(_Palette, pal); float3 paintOrm = TAKE_POINT(_PaletteOrm, pal).rgb, color = paint.rgb, glow = 0.0, n = float3(0.0, 0.0, 1.0); float rough = paintOrm.g, metal = paintOrm.b, ao = 1.0; float3 place = GetAbsolutePositionWS(input.positionRWS);
     float nits = lerp(_ShibuyaGlow.x, _ShibuyaGlow.y, _ShibuyaNight);
+    if (_ShibuyaOutdoor.z > 9.5) // lamps of the signals: 10 11 12 one road, 13 14 15 the other, 16 17 walkers
+    {
+        float l = _ShibuyaOutdoor.z - 10.0; bool on = l > 5.5 ? abs(_ShibuyaLamps.z - (l > 6.5 ? 2.0 : 0.0)) < 0.5 : abs((l > 2.5 ? _ShibuyaLamps.y : _ShibuyaLamps.x) - fmod(l, 3.0)) < 0.5; nits *= on ? 1.0 : 0.012;
+    }
 
 #if defined(_KIND_VARIANT)
     float number = ArticleNumber(pal, float(unity_RendererUserValue & 255u)); float2 at = ArticleCell(uv, number, _ShibuyaSheet, _ShibuyaCells.x, _ShibuyaCells.y), scale = _ShibuyaCells.y < 0.5 ? 1.0 : _ShibuyaSheet.zw;

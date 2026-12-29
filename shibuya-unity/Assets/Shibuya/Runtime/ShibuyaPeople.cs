@@ -54,7 +54,7 @@ public class ShibuyaPeople : MonoBehaviour
     public Body Enter(Predicate<ShibuyaCast.Face> who = null)
     {
         Body b = null; foreach (var x in bodies) if (!x.used) { b = x; break; } if (b == null) return null; b.used = true; b.seed = R(); b.fade = -1; b.level = -1; b.look = b.nod = b.hold = b.mix = 0; b.now = 0; b.holdKind = 0; b.holdClip = -1; int f = 0;
-        for (int k = 0; k < 400; k++) { f = random.Next(cast.faces.Length); var x = cast.faces[f]; if (who != null ? who(x) : !(x.uniform || x.suit && R() < .35f || x.rare && R() < .8f)) break; }
+        for (int k = 0; k < 4000; k++) { f = random.Next(cast.faces.Length); var x = cast.faces[f]; if (who != null ? who(x) : !(x.uniform || x.suit && R() < .35f || x.rare && R() < .8f)) break; }
         Dress(b, f); b.root.gameObject.SetActive(true); return b;
     }
     public void Leave(Body b) { b.used = false; b.root.gameObject.SetActive(false); }

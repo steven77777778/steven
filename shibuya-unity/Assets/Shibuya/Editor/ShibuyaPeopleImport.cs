@@ -58,6 +58,6 @@ public static partial class Shibuya
     static void PeopleShader()
     {
         string lit = File.ReadAllText(Path.GetFullPath(HdrpLit + "Lit.shader")), vars = File.ReadAllText(Path.GetFullPath(HdrpLit + "LitProperties.hlsl")); void Save(string f, string t) { if (!File.Exists(f) || File.ReadAllText(f) != t) File.WriteAllText(f, t); }
-        Save(Made + "/ShibuyaPeopleProperties.hlsl", ShibuyaShaderText.Properties(vars, true)); Save(Made + "/ShibuyaPeople.shader", ShibuyaShaderText.Shader(lit, true)); AssetDatabase.Refresh();
+        Save(Made + "/ShibuyaPeopleProperties.hlsl", ShibuyaShaderText.Properties(vars, "People")); Save(Made + "/ShibuyaCarProperties.hlsl", ShibuyaShaderText.Properties(vars, "Car")); Save(Made + "/ShibuyaCar.shader", ShibuyaShaderText.Shader(lit, "Car")); Save(Made + "/ShibuyaPeople.shader", ShibuyaShaderText.Shader(lit, "People")); AssetDatabase.Refresh();
     }
 }

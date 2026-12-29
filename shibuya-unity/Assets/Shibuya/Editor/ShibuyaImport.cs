@@ -21,12 +21,12 @@ public class ShibuyaMeshImporter : ScriptedImporter
     };
     public override void OnImportAsset(AssetImportContext ctx)
     {
-        var mesh = Read(File.ReadAllBytes(ctx.assetPath), out _); mesh.name = Path.GetFileNameWithoutExtension(ctx.assetPath);
-        if (mesh.GetIndexCount(0) > 0 && mesh.vertexCount > 1500 && !mesh.name.EndsWith("_ground") && !mesh.name.EndsWith("_screen"))
+        bool car = ctx.assetPath.StartsWith("Assets/Shibuya/Cars/"); var mesh = Read(File.ReadAllBytes(ctx.assetPath), out _, !car); mesh.name = Path.GetFileNameWithoutExtension(ctx.assetPath);
+        if (!car && mesh.GetIndexCount(0) > 0 && mesh.vertexCount > 1500 && !mesh.name.EndsWith("_ground") && !mesh.name.EndsWith("_screen"))
             try { MeshLodUtility.GenerateMeshLods(mesh, 4); } catch (Exception e) { ctx.LogImportWarning("no simpler versions of this mesh: " + e.Message); }
         ctx.AddObjectToAsset("mesh", mesh); ctx.SetMainObject(mesh);
     }
-    public static Mesh Read(byte[] file, out string[] slots)
+    public static Mesh Read(byte[] file, out string[] slots, bool baked = true)
     {
         using var r = new BinaryReader(new MemoryStream(file)); if (Encoding.ASCII.GetString(r.ReadBytes(4)) != "SMSH" || r.ReadInt32() != 1) throw new InvalidDataException("not a .smesh file of version 1");
         int nv = r.ReadInt32(), ni = r.ReadInt32(); bool wide = r.ReadInt32() == 1; int ns = r.ReadInt32(); Vector3 V() => new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()); Vector3 lo = V(), hi = V(); var bounds = new Bounds(); bounds.SetMinMax(lo, hi);
@@ -34,7 +34,7 @@ public class ShibuyaMeshImporter : ScriptedImporter
         for (int i = 0; i < ns; i++) { int a = r.ReadInt32(), c = r.ReadInt32(); slots[i] = Encoding.UTF8.GetString(r.ReadBytes(r.ReadInt32())); parts[i] = new SubMeshDescriptor(a, c) { bounds = bounds, firstVertex = 0, vertexCount = nv }; }
         var stored = MemoryMarshal.Cast<byte, Stored>(r.ReadBytes(nv * 40)); var v = new List<Vertex>(nv + nv / 8); foreach (var s in stored) v.Add(new Vertex { p = s.p, n = s.n, t = s.t, uv = s.uv, pal = s.pal });
         var ix = new int[ni]; if (wide) MemoryMarshal.Cast<byte, int>(r.ReadBytes(ni * 4)).CopyTo(ix); else { var small = MemoryMarshal.Cast<byte, ushort>(r.ReadBytes(ni * 2)); for (int i = 0; i < ni; i++) ix[i] = small[i]; }
-        Sides(v, ix, bounds); nv = v.Count; wide |= nv > 65535; for (int i = 0; i < ns; i++) parts[i].vertexCount = nv; const MeshUpdateFlags quiet = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontNotifyMeshUsers;
+        if (baked) Sides(v, ix, bounds); nv = v.Count; wide |= nv > 65535; for (int i = 0; i < ns; i++) parts[i].vertexCount = nv; const MeshUpdateFlags quiet = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontNotifyMeshUsers;
         var m = new Mesh(); m.SetVertexBufferParams(nv, Layout); m.SetVertexBufferData(v.ToArray(), 0, 0, nv, 0, quiet); m.SetIndexBufferParams(ni, wide ? IndexFormat.UInt32 : IndexFormat.UInt16);
         if (wide) m.SetIndexBufferData(ix, 0, 0, ni, quiet); else m.SetIndexBufferData(Array.ConvertAll(ix, i => (ushort)i), 0, 0, ni, quiet);
         m.SetSubMeshes(parts, quiet); m.bounds = bounds; return m;
@@ -69,6 +69,10 @@ public class ShibuyaTextureImporter : AssetPostprocessor
         {
             var p = (TextureImporter)assetImporter; bool colour = assetPath.EndsWith("_BC.png"), two = assetPath.EndsWith("_N.png") || assetPath.EndsWith("_Hair.png"); p.textureType = TextureImporterType.Default; p.sRGBTexture = colour; p.ignorePngGamma = true; p.alphaSource = TextureImporterAlphaSource.None; p.mipmapEnabled = true; p.streamingMipmaps = true; p.filterMode = FilterMode.Trilinear; p.wrapMode = TextureWrapMode.Clamp; p.anisoLevel = 4;
             p.SetPlatformTextureSettings(new TextureImporterPlatformSettings { name = "Standalone", overridden = true, maxTextureSize = 2048, format = two ? TextureImporterFormat.BC5 : TextureImporterFormat.BC7, compressionQuality = 50 }); return;
+        }
+        if (assetPath == "Assets/Shibuya/Cars/atlas.png") // number plates, taxi signs, lettering, screens
+        {
+            var a = (TextureImporter)assetImporter; a.textureType = TextureImporterType.Default; a.alphaSource = TextureImporterAlphaSource.FromInput; a.mipmapEnabled = true; a.filterMode = FilterMode.Trilinear; a.wrapMode = TextureWrapMode.Clamp; a.anisoLevel = 8; a.SetPlatformTextureSettings(new TextureImporterPlatformSettings { name = "Standalone", overridden = true, maxTextureSize = 4096, format = TextureImporterFormat.BC7, compressionQuality = 50 }); return;
         }
         if (!assetPath.StartsWith("Assets/Shibuya/Textures/")) return;
         var n = Path.GetFileNameWithoutExtension(assetPath); var t = (TextureImporter)assetImporter; bool table = n.StartsWith("T_Palette") || n == "T_ShopDyes", tiny = n.StartsWith("T_Flat") || n == "T_White";
