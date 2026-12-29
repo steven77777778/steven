@@ -263,6 +263,19 @@ public static partial class Shibuya
         }
         Log($"baker, {(c.night ? "night" : "day")}: {count} objects, {Many("emissiveTextureCount")} pictures of light, {bright} objects shine, {strange} with values that are not numbers\n    " + string.Join("\n    ", rows.OrderByDescending(r => r.light).Take(14).Select(r => r.text)) + "\n  city:\n    " + string.Join("\n    ", rows.Where(r => r.text.Contains("Sign_") || r.text.Contains("Window")).Take(24).Select(r => r.text)));
     }
+    /// <summary>probes shop:cafe or probes x,y,z: what the light probes around a place have stored. Unity keeps these lists private, hence the reflection.</summary>
+    static IEnumerator Probes(string where)
+    {
+        const System.Reflection.BindingFlags any = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public; object Get(object o, string n) => o.GetType().GetField(n, any)?.GetValue(o) ?? o.GetType().GetProperty(n, any)?.GetValue(o); var c = City(); var cam = NewCamera("Start"); cam.gameObject.hideFlags = HideFlags.DontSave; var rt = new RenderTexture(64, 64, 24); cam.targetTexture = rt; V3 at, into = V3.forward; float deep = 4, wide = 4;
+        if (where.StartsWith("shop:")) { var s = ShibuyaData.Load<ShibuyaData.City>("center").shops.Where(x => x.name == where.Substring(5)).OrderByDescending(x => x.depth * x.width).First(); into = ShibuyaData.V(s.into); at = ShibuyaData.V(s.at); deep = s.depth; wide = s.width; } else { var v = where.Split(',').Select(x => float.Parse(x, System.Globalization.CultureInfo.InvariantCulture)).ToArray(); at = new V3(v[0], v[1], v[2]) - into * 2; }
+        cam.transform.position = at + V3.up * 1.6f; for (int i = 0; i < 30; i++) { cam.Render(); EditorApplication.QueuePlayerLoopUpdate(); yield return null; } cam.targetTexture = null; UnityEngine.Object.DestroyImmediate(cam.gameObject); UnityEngine.Object.DestroyImmediate(rt); var side = V3.Cross(V3.up, into); var rows = new List<(int y, int z, float x, string text)>(); var name = ProbeReferenceVolume.instance.lightingScenario; int bricks = 0;
+        foreach (System.Collections.DictionaryEntry e in (System.Collections.IDictionary)Get(ProbeReferenceVolume.instance, "cells"))
+        {
+            var d = Get(e.Value, "data"); var pos = (Unity.Collections.NativeArray<V3>)Get(d, "probePositions"); if (!pos.IsCreated) { Log("no positions stored"); yield break; } var valid = (Unity.Collections.NativeArray<float>)Get(d, "validity"); var moved = (Unity.Collections.NativeArray<V3>)Get(d, "offsetVectors"); var sky = (Unity.Collections.NativeArray<ushort>)Get(d, "skyOcclusionDataL0L1"); var sets = (System.Collections.IDictionary)Get(d, "scenarios"); var light = sets.Contains(name) ? (Unity.Collections.NativeArray<ushort>)Get(sets[name], "shL0L1RxData") : default; bricks += pos.Length / 64; var seen = new HashSet<V3>();
+            for (int i = 0; i < pos.Length; i++) { var l = pos[i] - at; float z = V3.Dot(l, into), x = V3.Dot(l, side); if (z < -1.2f || z > deep + 1.2f || Mathf.Abs(x) > wide / 2 + 1.2f || pos[i].y < -.6f || pos[i].y > 3.6f || !seen.Add(pos[i])) continue; string L(Unity.Collections.NativeArray<ushort> a, int n) => !a.IsCreated || a.Length < (i + 1) * 4 ? "-" : string.Join("/", Enumerable.Range(0, n).Select(k => Mathf.HalfToFloat(a[i * 4 + k]).ToString("0.##"))); rows.Add((Mathf.RoundToInt(pos[i].y * 2), Mathf.RoundToInt(z), x, $"across {x:0.0} in {z:0.0} up {pos[i].y:0.0}: walls behind {valid[i]:0.00}, moved {(moved.IsCreated && moved.Length > i ? moved[i].ToString("0.00") : "-")}, light {L(light, 3)}, sky {L(sky, 1)}")); }
+        }
+        Log($"probes around {where} at {at}, {bricks} bricks loaded, {rows.Count} here, room {wide:0.0} x {deep:0.0}\n    " + string.Join("\n    ", rows.OrderBy(r => r.y).ThenBy(r => r.z).ThenBy(r => r.x).Select(r => r.text)));
+    }
     /// <summary>who uses the graphics memory</summary>
     static void Memory()
     {
