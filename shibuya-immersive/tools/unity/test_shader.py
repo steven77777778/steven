@@ -6,8 +6,8 @@ from concurrent.futures import ThreadPoolExecutor
 KIT, GFX, DXC = (os.path.abspath(a) for a in sys.argv[1:4]); only = sys.argv[4] if len(sys.argv) > 4 else ''; W = tempfile.mkdtemp(prefix='shibuya_shader_'); LIT = GFX + '/Packages/com.unity.render-pipelines.high-definition/Runtime/Material/Lit/'
 def generate():
     g = W + '/gen'; os.makedirs(g); open(g + '/gen.csproj', 'w').write(f'<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework></PropertyGroup><ItemGroup><Compile Include="{KIT}/Assets/Shibuya/Editor/ShibuyaShaderText.cs"/></ItemGroup></Project>')
-    open(g + '/P.cs', 'w').write('using System.IO; class P { static void Main(string[] a) { File.WriteAllText(a[1] + "/ShibuyaSurface.shader", ShibuyaShaderText.Shader(File.ReadAllText(a[0] + "Lit.shader"))); File.WriteAllText(a[1] + "/ShibuyaProperties.hlsl", ShibuyaShaderText.Properties(File.ReadAllText(a[0] + "LitProperties.hlsl"))); } }')
-    d = W + '/inc/Assets/Shibuya/Generated'; os.makedirs(d); open(W + '/inc/UnityRayTracingMeshUtils.cginc', 'w').write(MESH); os.symlink(KIT + '/Assets/Shibuya/Shaders', W + '/inc/Assets/Shibuya/Shaders'); subprocess.run(['dotnet', 'run', '--project', g, '--', LIT, d], check=True, capture_output=True, text=True); return d + '/ShibuyaSurface.shader'
+    open(g + '/P.cs', 'w').write('using System.IO; class P { static void Main(string[] a) { File.WriteAllText(a[1] + "/ShibuyaSurface.shader", ShibuyaShaderText.Shader(File.ReadAllText(a[0] + "Lit.shader"))); File.WriteAllText(a[1] + "/ShibuyaPeople.shader", ShibuyaShaderText.Shader(File.ReadAllText(a[0] + "Lit.shader"), true)); File.WriteAllText(a[1] + "/ShibuyaPeopleProperties.hlsl", ShibuyaShaderText.Properties(File.ReadAllText(a[0] + "LitProperties.hlsl"), true)); File.WriteAllText(a[1] + "/ShibuyaProperties.hlsl", ShibuyaShaderText.Properties(File.ReadAllText(a[0] + "LitProperties.hlsl"))); } }')
+    d = W + '/inc/Assets/Shibuya/Generated'; os.makedirs(d); open(W + '/inc/UnityRayTracingMeshUtils.cginc', 'w').write(MESH); os.symlink(KIT + '/Assets/Shibuya/Shaders', W + '/inc/Assets/Shibuya/Shaders'); subprocess.run(['dotnet', 'run', '--project', g, '--', LIT, d], check=True, capture_output=True, text=True); return d + '/ShibuyaSurface.shader', d + '/ShibuyaPeople.shader'
 # Unity's own include file is not public: the same names, for compiling only
 MESH = '''#ifndef UNITY_RAY_TRACING_MESH_UTILS
 #define UNITY_RAY_TRACING_MESH_UTILS
@@ -28,7 +28,7 @@ def passes(path):
 BASE = ['SHADER_API_D3D11', 'SHADER_API_D3D12', 'SHADER_API_DESKTOP', 'SHADER_TARGET=50', 'UNITY_VERSION=60007001', 'UNITY_COMPILER_DXC', 'UNITY_REVERSED_Z', 'UNITY_UV_STARTS_AT_TOP', 'UNITY_ENABLE_REFLECTION_BUFFERS', 'PLATFORM_SUPPORTS_NATIVE_RENDERPASS']
 SETS = {'GBuffer': [['DECALS_OFF'], ['DECALS_3RT', 'PROBE_VOLUMES_L1', 'RENDERING_LAYERS'], ['DECALS_4RT', 'DECAL_SURFACE_GRADIENT', 'PROBE_VOLUMES_L2'], ['DECALS_OFF', 'DOTS_INSTANCING_ON', 'USE_LEGACY_LIGHTMAPS', 'PROBE_VOLUMES_L1'], ['DECALS_OFF', 'INSTANCING_ON'], ['DECALS_OFF', 'DEBUG_DISPLAY']], 'DepthOnly': [[], ['WRITE_NORMAL_BUFFER'], ['WRITE_NORMAL_BUFFER', 'WRITE_DECAL_BUFFER'], ['DOTS_INSTANCING_ON', 'USE_LEGACY_LIGHTMAPS']], 'MotionVectors': [['WRITE_NORMAL_BUFFER'], ['WRITE_NORMAL_BUFFER', 'WRITE_DECAL_BUFFER_AND_RENDERING_LAYER']], 'ShadowCaster': [[], ['DOTS_INSTANCING_ON', 'USE_LEGACY_LIGHTMAPS']],
     'Forward': [['SCREEN_SPACE_SHADOWS_OFF', 'DECALS_3RT', 'PUNCTUAL_SHADOW_MEDIUM', 'DIRECTIONAL_SHADOW_MEDIUM', 'AREA_SHADOW_MEDIUM', 'USE_CLUSTERED_LIGHTLIST', 'PROBE_VOLUMES_L1']], 'IndirectDXR': [['DECALS_OFF', 'PROBE_VOLUMES_L1']], 'ForwardDXR': [['PROBE_VOLUMES_L1']]}
-SKIP = {'FullScreenDebug', 'SubSurfaceDXR', 'DebugDXR', 'RayTracingPrepass'}; KINDS = dict(SURFACE=[], VARIANT=[], SIGN=[], WINDOW=[], LEAF=['_DOUBLESIDED_ON'])
+SKIP = {'FullScreenDebug', 'SubSurfaceDXR', 'DebugDXR', 'RayTracingPrepass'}; KINDS = dict(SURFACE=[], VARIANT=[], SIGN=[], WINDOW=[], LEAF=['_DOUBLESIDED_ON']); PEOPLE = dict(BODY=['_MATERIAL_FEATURE_SUBSURFACE_SCATTERING'], HEAD=['_MATERIAL_FEATURE_SUBSURFACE_SCATTERING'], STRANDS=['_ALPHATEST_ON'])
 def compile(job):
     title, code, stage, defs = job; ray = stage == 'lib'; entry = re.search(r'#pragma ' + dict(vs='vertex', ps='fragment').get(stage, 'none') + r'\s+(\w+)', code); f = f'{W}/{abs(hash((title, stage, tuple(defs))))}.hlsl'
     text = re.sub(r'#include_with_pragmas', '#include', code); text = re.sub(r'(?m)^\s*#pragma (?!once|warning|pack).*$', '', text); open(f, 'w').write(text)
@@ -36,8 +36,8 @@ def compile(job):
     r = subprocess.run([DXC, '-T', 'lib_6_5' if ray else stage + '_6_5', *([] if ray else ['-E', entry[1]]), '-HV', '2018', '-Zpc', '-flegacy-macro-expansion', '-I', W + '/inc', '-I', GFX, '-Wno-everything', *[x for v in d for x in ('-D', v if '=' in v else v + '=1')], f, '-Fo', '/dev/null'], capture_output=True, text=True, env=dict(os.environ, LD_LIBRARY_PATH=os.path.dirname(DXC) + '/../lib'))
     bad = [l.replace(W, '').replace(GFX, '') for l in r.stderr.splitlines() if 'error' in l.lower()]; return title, stage, defs, r.returncode, bad
 def main():
-    jobs = []
-    for label, path, kinds in (('Lit', LIT + 'Lit.shader', {'': []}), ('City', generate(), KINDS)):
+    jobs = []; city, people = generate()
+    for label, path, kinds in (('Lit', LIT + 'Lit.shader', {'': []}), ('City', city, KINDS), ('People', people, PEOPLE)):
         P = passes(path); print(label, 'passes:', ' '.join(P))
         for name, code in P.items():
             if name in SKIP or name.startswith('Transparent') and label == 'Lit': continue

@@ -1,0 +1,139 @@
+using System;
+using System.Collections.Generic;
+using Unity.Burst;
+using Unity.Collections;
+using UnityEngine;
+using UnityEngine.Jobs;
+using UnityEngine.Rendering;
+using Random = System.Random;
+
+/// <summary>Bodies in motion. Every bone hangs directly on its person and is moved by the captured poses, blended on all processor cores.</summary>
+public class ShibuyaPeople : MonoBehaviour
+{
+    public const int Bones = 52, LeftHand = 9, RightHand = 28; public const int Nothing = 0, Umbrella = 1, Text = 2, Call = 3, Bag = 4;
+    public ShibuyaCast cast; [Tooltip("people at the same time, staff of the shops included")] public int capacity = 176;
+    public struct Key { public Quaternion q; public Vector3 p; }
+    public struct Pose { public int on, a0, a1, b0, b1, o0, o1, mask, female; public float a, b, o, mix, hold, look, nod; }
+    public class Body
+    {
+        public int slot, face, level = -1, now, holdClip = -1, holdKind, gait; public float scale = .92f, mix, hold, holdPhase, look, nod, seed, fade = -1, near; public bool used, female; public readonly int[] clip = new int[2]; public readonly float[] phase = new float[2];
+        public Transform root; public Transform[] bones; public SkinnedMeshRenderer skin; public Material[] paint; public GameObject phone;
+    }
+    public Body[] bodies = new Body[0]; NativeArray<Key> keys; NativeArray<Pose> poses; TransformAccessArray bones; readonly Dictionary<string, List<int>> clips = new Dictionary<string, List<int>>(); public Random random = new Random(7);
+    static readonly int Top = Shader.PropertyToID("_ShibuyaTop"), Bottom = Shader.PropertyToID("_ShibuyaBottom"), Hair0 = Shader.PropertyToID("_ShibuyaHair0"), Hair1 = Shader.PropertyToID("_ShibuyaHair1"), Skin = Shader.PropertyToID("_ShibuyaSkin"), Colour = Shader.PropertyToID("_BaseColorMap"), Normal = Shader.PropertyToID("_NormalMap"), Mask = Shader.PropertyToID("_MaskMap");
+    public float R() => (float)random.NextDouble(); public bool Ready => keys.IsCreated;
+
+    public void Open()
+    {
+        if (Ready || !cast || !cast.motion) return; var raw = cast.motion.GetData<short>(); int n = raw.Length / 7; keys = new NativeArray<Key>(n, Allocator.Persistent, NativeArrayOptions.UninitializedMemory); const float u = 1 / 32767f;
+        for (int i = 0, k = 0; i < n; i++, k += 7) { float x = raw[k] * u, y = raw[k + 1] * u, z = raw[k + 2] * u, w = raw[k + 3] * u, l = 1 / Mathf.Sqrt(x * x + y * y + z * z + w * w); keys[i] = new Key { q = new Quaternion(x * l, y * l, z * l, w * l), p = new Vector3(raw[k + 4], raw[k + 5], raw[k + 6]) * (3 * u) }; }
+        clips.Clear(); for (int i = 0; i < cast.clips.Length; i++) { var name = cast.clips[i].kind + cast.clips[i].female; if (!clips.TryGetValue(name, out var l)) clips[name] = l = new List<int>(); l.Add(i); }
+        poses = new NativeArray<Pose>(capacity, Allocator.Persistent); bodies = new Body[capacity]; var all = new Transform[capacity * Bones]; for (int s = 0; s < capacity; s++) { bodies[s] = Make(s); bodies[s].bones.CopyTo(all, s * Bones); } bones = new TransformAccessArray(all);
+    }
+    public void Close()
+    {
+        if (bones.isCreated) bones.Dispose(); if (keys.IsCreated) keys.Dispose(); if (poses.IsCreated) poses.Dispose();
+        foreach (var b in bodies) { if (b.paint != null) foreach (var m in b.paint) Remove(m); if (b.root) Remove(b.root.gameObject); } bodies = new Body[0];
+    }
+    static void Remove(UnityEngine.Object o) { if (Application.isPlaying) Destroy(o); else DestroyImmediate(o); }
+    void OnDisable() => Close();
+
+    Body Make(int slot)
+    {
+        var b = new Body { slot = slot, seed = R() }; var g = new GameObject("Person " + slot) { hideFlags = HideFlags.DontSave }; b.root = g.transform; b.root.SetParent(transform, false); b.bones = new Transform[Bones];
+        for (int i = 0; i < Bones; i++) { var t = new GameObject(i.ToString()) { hideFlags = HideFlags.DontSave }.transform; t.SetParent(b.root, false); b.bones[i] = t; }
+        b.skin = g.AddComponent<SkinnedMeshRenderer>(); b.skin.rootBone = b.root; b.skin.bones = b.bones; b.skin.quality = SkinQuality.Bone4; b.skin.updateWhenOffscreen = false; b.skin.skinnedMotionVectors = true; b.skin.motionVectorGenerationMode = MotionVectorGenerationMode.Object; b.skin.localBounds = new Bounds(new Vector3(0, .95f, 0), new Vector3(1.7f, 2.2f, 1.7f)); b.skin.lightProbeUsage = LightProbeUsage.BlendProbes; g.SetActive(false); return b;
+    }
+
+    // linear dyes; clothes keep the folds and stitching of the scan and only change pigment
+    static readonly float[] Tops = { .012f, .012f, .014f, .012f, .012f, .014f, .028f, .03f, .036f, .62f, .61f, .58f, .7f, .69f, .67f, .2f, .2f, .21f, .014f, .022f, .06f, .42f, .33f, .23f, .075f, .09f, .06f, .16f, .022f, .028f, .3f, .4f, .56f, .55f, .36f, .38f, .24f, .15f, .09f, .42f, .26f, .05f, .035f, .09f, .075f, .28f, .25f, .36f };
+    static readonly float[] Bottoms = { .011f, .011f, .013f, .011f, .011f, .013f, .022f, .032f, .07f, .045f, .075f, .14f, .17f, .24f, .35f, .18f, .16f, .13f, .36f, .31f, .24f, .05f, .05f, .055f, .5f, .48f, .44f, .055f, .05f, .035f };
+    static float Light(float l) => Mathf.Max(.012f, Mathf.Pow((l + 16) / 116, 3));
+
+    /// <summary>an unused body with a new look, or null. who: picks from the faces, or null for the mix of a street</summary>
+    public Body Enter(Predicate<ShibuyaCast.Face> who = null)
+    {
+        Body b = null; foreach (var x in bodies) if (!x.used) { b = x; break; } if (b == null) return null; b.used = true; b.seed = R(); b.fade = -1; b.level = -1; b.look = b.nod = b.hold = b.mix = 0; b.now = 0; b.holdKind = 0; b.holdClip = -1; int f = 0;
+        for (int k = 0; k < 400; k++) { f = random.Next(cast.faces.Length); var x = cast.faces[f]; if (who != null ? who(x) : !(x.uniform || x.suit && R() < .35f || x.rare && R() < .8f)) break; }
+        Dress(b, f); b.root.gameObject.SetActive(true); return b;
+    }
+    public void Leave(Body b) { b.used = false; b.root.gameObject.SetActive(false); }
+    void Dress(Body b, int f)
+    {
+        var c = cast.faces[f]; b.face = f; b.female = c.female; b.scale = c.female ? .875f + R() * .075f : .905f + R() * .085f; b.root.localScale = Vector3.one * b.scale; if (b.paint == null) b.paint = new Material[3]; var bases = new[] { cast.body, cast.head, cast.strands };
+        for (int i = 0; i < 3; i++) if (!b.paint[i]) b.paint[i] = new Material(bases[i]) { hideFlags = HideFlags.DontSave }; var (body, head, hair) = (b.paint[0], b.paint[1], b.paint[2]);
+        body.SetTexture(Colour, c.bodyColour); body.SetTexture(Normal, c.bodyNormal); body.SetTexture(Mask, c.bodyMask); head.SetTexture(Colour, c.headColour); head.SetTexture(Normal, c.headNormal); head.SetTexture(Mask, c.headMask); if (c.hair) hair.SetTexture(Colour, c.hair);
+        Vector4 Dye(float[] from, float of, float strength) { int k = random.Next(from.Length / 3) * 3; float j = (.85f + R() * .35f) / Light(of); return new Vector4(from[k] * j, from[k + 1] * j, from[k + 2] * j, strength); }
+        body.SetVector(Top, Dye(Tops, c.top, c.suit || c.uniform || R() < .22f ? 0 : .9f)); body.SetVector(Bottom, Dye(Bottoms, c.bottom, c.suit || c.uniform || R() < .45f ? 0 : .92f));
+        // black or nearly black hair for most, dyed brown for some
+        float q = c.dark ? R() * .8f : R(), aim = q < .8f ? .016f + R() * .02f : q < .95f ? .045f + R() * .03f : .11f, grey = q < .8f ? .6f : .15f, l = c.hair1.x * .3f + c.hair1.y * .6f + c.hair1.z * .1f, dark = Mathf.Min(1, aim / Mathf.Max(l, 1e-3f));
+        Vector4 Tone(Vector3 h) { float y = h.x * .3f + h.y * .6f + h.z * .1f; return Vector3.Lerp(h, new Vector3(1.08f, .98f, .92f) * y, grey) * dark; } head.SetVector(Hair0, Tone(c.hair0)); head.SetVector(Hair1, Tone(c.hair1)); hair.SetVector(Hair0, Tone(c.hair0)); hair.SetVector(Hair1, Tone(c.hair1));
+        float bright = .9f + R() * .14f, warm = (R() - .5f) * .05f; var skin = new Vector4(bright * (1 + warm), bright, bright * (1 - warm), 1); foreach (var m in b.paint) m.SetVector(Skin, skin);
+    }
+
+    public int Pick(string kind, bool female, int n = -1) { if (!clips.TryGetValue(kind + (female ? 1 : 0), out var l) && !clips.TryGetValue(kind + (female ? 0 : 1), out l)) return 0; return l[n >= 0 ? Mathf.Min(n, l.Count - 1) : random.Next(l.Count)]; }
+    /// <summary>the walk whose steps fit this pace best</summary>
+    public int Gait(Body b, float pace) { var l = clips["walk" + (b.female ? 1 : 0)]; int best = l[0]; float d = 9; foreach (int i in l) { float e = Mathf.Abs(cast.clips[i].speed * b.scale - pace) + R() * .25f; if (e < d) { d = e; best = i; } } return best; }
+    public void Start(Body b, string kind, float phase) { int c = Pick(kind, b.female); b.clip[0] = b.clip[1] = c; b.phase[0] = b.phase[1] = phase * cast.clips[c].count; b.mix = b.now = 0; }
+    public void Change(Body b, int to, bool inStep = false) { int n = 1 - b.now; var was = cast.clips[b.clip[b.now]]; var c = cast.clips[to]; b.phase[n] = c.speed > 0 ? was.speed > 0 ? b.phase[b.now] / was.count * c.count : 0 : R() * c.count; b.clip[n] = to; b.now = n; }
+    public bool Settled(Body b) => b.mix == b.now;
+    /// <summary>advances both layers; steps follow the ground covered, so feet do not slide</summary>
+    public void Advance(Body b, float dt, float pace, float blend = .38f)
+    {
+        b.mix = Mathf.MoveTowards(b.mix, b.now, dt / blend); for (int l = 0; l < 2; l++) { var c = cast.clips[b.clip[l]]; b.phase[l] = Wrap(c, b.phase[l] + (c.speed > 0 ? Mathf.Max(pace, l == b.now ? 0 : .5f) / (c.speed * b.scale) * 30 : c.fps) * dt); }
+        if (b.holdClip >= 0) { var c = cast.clips[b.holdClip]; b.holdPhase = Wrap(c, b.holdPhase + c.fps * dt); }
+    }
+    static float Wrap(ShibuyaCast.Clip c, float p) => Mathf.Repeat(p, c.swing != 0 ? Mathf.Max(1, c.count * 2 - 2) : c.count);
+    /// <summary>what the hands do on top of the gait</summary>
+    public void Hold(Body b, int kind, float dt)
+    {
+        if (kind != b.holdKind) { b.hold = Mathf.Max(0, b.hold - dt * 3.2f); if (b.hold > 0) return; b.holdKind = kind; if (kind == 0) { b.holdClip = -1; return; } b.holdClip = Pick(kind == Umbrella ? "umb" : kind == Text ? "text" : kind == Call ? "call" : "bag", b.female); b.holdPhase = R() * 60; }
+        else if (kind != 0) b.hold = Mathf.Min(1, b.hold + dt * 2.6f);
+    }
+    void Frame(int clip, float p, out int i, out int j, out float t) { var c = cast.clips[clip]; if (c.swing != 0 && p > c.count - 1) p = c.count * 2 - 2 - p; int k = Mathf.Clamp((int)p, 0, c.count - 1); i = c.start + k; j = c.start + (c.swing != 0 ? Mathf.Min(c.count - 1, k + 1) : (k + 1) % c.count); t = Mathf.Clamp01(p - k); }
+
+    public void Place(Body b, Vector3 at, float yaw, float fade, Vector3 eye)
+    {
+        b.root.SetPositionAndRotation(at, Quaternion.Euler(0, yaw * Mathf.Rad2Deg, 0)); if (Mathf.Abs(b.fade - fade) > .004f) { b.fade = fade; foreach (var m in b.paint) { var s = m.GetVector(Skin); s.w = fade; m.SetVector(Skin, s); } }
+        float d = b.near = Vector3.Distance(at + Vector3.up, eye), slack = b.level < 0 ? 0 : .06f; int want = d < 5.5f ? 0 : d < 15 ? 1 : d < 34 ? 2 : d < 70 ? 3 : 4; if (want > b.level && b.level >= 0 && d < new[] { 5.5f, 15, 34, 70 }[b.level] * (1 + slack)) want = b.level;
+        if (want == b.level) return; b.level = want; var mesh = cast.faces[b.face].levels[want]; b.skin.sharedMesh = mesh; b.skin.sharedMaterials = mesh.subMeshCount > 2 ? b.paint : new[] { b.paint[0], b.paint[1] }; b.skin.shadowCastingMode = d < 45 ? ShadowCastingMode.On : ShadowCastingMode.Off;
+    }
+    /// <summary>blends and applies all poses</summary>
+    public void Flush()
+    {
+        if (!Ready) return;
+        for (int s = 0; s < bodies.Length; s++)
+        {
+            var b = bodies[s]; var p = new Pose { on = b.used ? 1 : 0 }; if (b.used)
+            {
+                Frame(b.clip[0], b.phase[0], out p.a0, out p.a1, out p.a); Frame(b.clip[1], b.phase[1], out p.b0, out p.b1, out p.b); p.mix = b.mix; p.female = b.female ? 1 : 0; p.look = b.look; p.nod = b.nod;
+                if (b.holdClip >= 0) { Frame(b.holdClip, b.holdPhase, out p.o0, out p.o1, out p.o); p.hold = b.hold; p.mask = b.holdKind == Umbrella ? 2 : b.holdKind == Text ? 5 : 1; }
+            }
+            poses[s] = p;
+        }
+        new Job { keys = keys, poses = poses, headF = cast.headF, neckF = cast.neckF, headM = cast.headM, neckM = cast.neckM }.Schedule(bones).Complete();
+    }
+    [BurstCompile]
+    struct Job : IJobParallelForTransform
+    {
+        [ReadOnly] public NativeArray<Key> keys; [ReadOnly] public NativeArray<Pose> poses; public Vector3 headF, neckF, headM, neckM;
+        static Key Mix(Key a, Key b, float t)
+        {
+            float s = a.q.x * b.q.x + a.q.y * b.q.y + a.q.z * b.q.z + a.q.w * b.q.w < 0 ? -t : t, r = 1 - t; float x = a.q.x * r + b.q.x * s, y = a.q.y * r + b.q.y * s, z = a.q.z * r + b.q.z * s, w = a.q.w * r + b.q.w * s, l = 1 / Mathf.Sqrt(x * x + y * y + z * z + w * w);
+            return new Key { q = new Quaternion(x * l, y * l, z * l, w * l), p = a.p * r + b.p * t };
+        }
+        static Key Mul(Key a, Key b) => new Key { q = a.q * b.q, p = a.p + a.q * b.p };
+        static Key Back(Key a) { var q = new Quaternion(-a.q.x, -a.q.y, -a.q.z, a.q.w); return new Key { q = q, p = -(q * a.p) }; }
+        static Key Turn(Vector3 pivot, float yaw, float nod) { float a = yaw * .5f, b = nod * .5f; var q = new Quaternion(0, Mathf.Sin(a), 0, Mathf.Cos(a)) * new Quaternion(Mathf.Sin(b), 0, 0, Mathf.Cos(b)); return new Key { q = q, p = pivot - q * pivot }; }
+        Key At(int f, int g, float t, int b) => Mix(keys[f * Bones + b], keys[g * Bones + b], t);
+        public void Execute(int i, TransformAccess t)
+        {
+            var p = poses[i / Bones]; int b = i % Bones; if (p.on == 0) return; var m = At(p.a0, p.a1, p.a, b); if (p.mix > .002f) m = Mix(m, At(p.b0, p.b1, p.b, b), p.mix);
+            if (p.hold > .002f && ((p.mask & 1) != 0 && b >= 25 && b < 44 || (p.mask & 2) != 0 && b >= 6 && b < 25 || (p.mask & 4) != 0 && (b == 4 || b == 5)))
+            {
+                var chest = At(p.a0, p.a1, p.a, 3); if (p.mix > .002f) chest = Mix(chest, At(p.b0, p.b1, p.b, 3), p.mix); m = Mix(m, Mul(chest, Mul(Back(At(p.o0, p.o1, p.o, 3)), At(p.o0, p.o1, p.o, b))), p.hold);
+            }
+            if (b == 5) m = Mul(m, Turn(p.female != 0 ? headF : headM, p.look, p.nod)); else if (b == 4) m = Mul(m, Turn(p.female != 0 ? neckF : neckM, p.look * .4f, p.nod * .4f)); t.SetLocalPositionAndRotation(m.p, m.q);
+        }
+    }
+}

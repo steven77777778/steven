@@ -63,6 +63,12 @@ public static partial class Shibuya
         var sun = new GameObject("Sun").AddComponent<Light>(); sun.transform.SetParent(root); sun.type = LightType.Directional; sun.shadows = LightShadows.Soft; var hs = sun.gameObject.AddComponent<HDAdditionalLightData>(); HDAdditionalLightData.InitDefaultHDAdditionalLightData(hs); hs.angularDiameter = .53f; hs.interactsWithSky = true; hs.SetShadowResolutionOverride(true); hs.SetShadowResolution(2048); sun.lightmapBakeType = LightmapBakeType.Mixed; city.sun = sun;
         var lampBox = Box("Street lamps", root); city.lamps = Points(data.lamps).Select(p => StreetLamp(p, lampBox)).ToArray(); var stations = Box("Reflections", root); city.probes = Spread(city.path, 45).Select((p, i) => Probe($"Street {i}", stations, p + V3.up * 4, new V3(70, 40, 70), Quaternion.identity, true)).ToArray();
 
+        var cast = AssetDatabase.LoadAssetAtPath<ShibuyaCast>(CastFile); if (cast)
+        {
+            var g = Box("People", root).gameObject; g.transform.SetParent(null); var folk = g.AddComponent<ShibuyaPeople>(); folk.cast = cast; var crowd = g.AddComponent<ShibuyaCrowd>(); crowd.city = city; crowd.people = folk;
+            crowd.posts = data.shops.SelectMany((s, i) => (s.staff ?? new ShibuyaData.Person[0]).Select(p => new ShibuyaCrowd.Post { shop = i, role = p.role, at = ShibuyaData.V(p.at), yaw = Mathf.Atan2(-s.into[0], -s.into[2]) + p.yaw * Mathf.Deg2Rad })).ToArray();
+        }
+
         Volume Vol(string name, float priority, Action<VolumeProfile> fill) { var v = new GameObject(name).AddComponent<Volume>(); v.transform.SetParent(root); v.isGlobal = true; v.priority = priority; var file = $"{Made}/{name}.asset"; var p = AssetDatabase.LoadAssetAtPath<VolumeProfile>(file); if (!p) { p = ScriptableObject.CreateInstance<VolumeProfile>(); AssetDatabase.CreateAsset(p, file); } fill(p); v.sharedProfile = p; return v; }
         Vol("Look", 0, p => LookProfile(p, false)); city.day = Vol("Day", 1, DayProfile); city.dark = Vol("Night", 2, NightProfile);
 
@@ -98,7 +104,7 @@ public static partial class Shibuya
     {
         var gi = Part<GlobalIllumination>(p); Is(gi.enable, true); Is(gi.tracing, RayCastingMode.RayMarching); gi.quality.overrideState = true; gi.quality.value = photo ? 2 : 1; var ao = Part<ScreenSpaceAmbientOcclusion>(p); Is(ao.intensity, 1); Is(ao.radius, 1.5f); ao.quality.overrideState = true; ao.quality.value = photo ? 2 : 1;
         var r = Part<ScreenSpaceReflection>(p); Is(r.enabled, true); Is(r.usedAlgorithm, ScreenSpaceReflectionAlgorithm.PBRAccumulation); r.quality.overrideState = true; r.quality.value = photo ? 2 : 1; var c = Part<ContactShadows>(p); Is(c.enable, true); Is(c.length, .12f); Is(c.maxDistance, 40);
-        var s = Part<HDShadowSettings>(p); Is(s.maxShadowDistance, photo ? 320 : 180); Is(s.cascadeShadowSplitCount, 4); var m = Part<MicroShadowing>(p); Is(m.enable, true); var b = Part<Bloom>(p); Is(b.intensity, .14f); Is(b.scatter, .65f); Is(Part<Tonemapping>(p).mode, TonemappingMode.Neutral); Is(Part<Vignette>(p).intensity, .16f); var g = Part<FilmGrain>(p); Is(g.type, FilmGrainLookup.Thin1); Is(g.intensity, .15f); Is(Part<MotionBlur>(p).intensity, 0); var color = Part<ColorAdjustments>(p); Is(color.contrast, 8); Is(Part<VolumetricClouds>(p).enable, photo);
+        Is(Part<DiffusionProfileList>(p).diffusionProfiles, new[] { SkinProfile() }); var s = Part<HDShadowSettings>(p); Is(s.maxShadowDistance, photo ? 320 : 180); Is(s.cascadeShadowSplitCount, 4); var m = Part<MicroShadowing>(p); Is(m.enable, true); var b = Part<Bloom>(p); Is(b.intensity, .14f); Is(b.scatter, .65f); Is(Part<Tonemapping>(p).mode, TonemappingMode.Neutral); Is(Part<Vignette>(p).intensity, .16f); var g = Part<FilmGrain>(p); Is(g.type, FilmGrainLookup.Thin1); Is(g.intensity, .15f); Is(Part<MotionBlur>(p).intensity, 0); var color = Part<ColorAdjustments>(p); Is(color.contrast, 8); Is(Part<VolumetricClouds>(p).enable, photo);
     }
     static void Exposed(VolumeProfile p, float darkest, float brightest, float up) { var e = Part<Exposure>(p); Is(e.mode, ExposureMode.AutomaticHistogram); Is(e.meteringMode, MeteringMode.CenterWeighted); Is(e.limitMin, darkest); Is(e.limitMax, brightest); Is(e.compensation, up); Is(e.adaptationSpeedDarkToLight, 3); Is(e.adaptationSpeedLightToDark, 2); }
     static void DayProfile(VolumeProfile p)
@@ -145,16 +151,17 @@ public static partial class Shibuya
     static IEnumerator Pictures(string[] names)
     {
         var c = City(); if (names.Length == 0) names = new[] { "gate", "street", "plaza", "above", "shop:konbini" }; var cam = NewCamera("Shibuya picture"); cam.gameObject.hideFlags = HideFlags.DontSave; cam.enabled = false; cam.allowDynamicResolution = false; bool slow = ShaderUtil.allowAsyncCompilation; ShaderUtil.allowAsyncCompilation = false; var rt = new RenderTexture(1920, 1080, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB); cam.targetTexture = rt; var quick = new GameObject("Quick exposure") { hideFlags = HideFlags.DontSave }.AddComponent<Volume>(); quick.isGlobal = true; quick.priority = 100; quick.profile = ScriptableObject.CreateInstance<VolumeProfile>(); Is(quick.profile.Add<Exposure>().adaptationMode, AdaptationMode.Fixed); Leave(quick.profile, c); Try(quick.profile);
+        var crowd = UnityEngine.Object.FindAnyObjectByType<ShibuyaCrowd>();
         try
         {
             foreach (var name in names)
             {
-                var (eye, look) = View(name, c); cam.transform.position = eye; cam.transform.LookAt(look); cam.GetComponent<HDAdditionalCameraData>().hasPersistentHistory = true; c.Apply(); c.Around(eye); if (without.Contains("lamps")) foreach (var s in c.shops) foreach (var l in s.lights) l.enabled = false; if (without.Contains("probes")) foreach (var q in UnityEngine.Object.FindObjectsByType<HDAdditionalReflectionData>()) q.enabled = false;
+                var (eye, look) = View(name, c); cam.transform.position = eye; cam.transform.LookAt(look); cam.GetComponent<HDAdditionalCameraData>().hasPersistentHistory = true; c.Apply(); c.Around(eye); if (crowd && !without.Contains("people")) { crowd.Fill(eye, look - eye); for (int i = 0; i < 100; i++) crowd.Step(1 / 30f, eye, look - eye); } if (without.Contains("lamps")) foreach (var s in c.shops) foreach (var l in s.lights) l.enabled = false; if (without.Contains("probes")) foreach (var q in UnityEngine.Object.FindObjectsByType<HDAdditionalReflectionData>()) q.enabled = false;
                 for (int i = 0; i < 90; i++) { cam.Render(); EditorApplication.QueuePlayerLoopUpdate(); yield return null; /* one picture per frame, otherwise the graphics memory is not given back */ }
                 RenderTexture.active = rt; var t = new Texture2D(1920, 1080, TextureFormat.RGB24, false); t.ReadPixels(new Rect(0, 0, 1920, 1080), 0, 0); t.Apply(); RenderTexture.active = null; var file = $"{Work}/{(tries.Length > 0 ? tries[0] + "_" : "")}{string.Concat(without.Select(x => "no-" + x + "_"))}{name.Replace(':', '_').Replace(',', '_')}_{(c.night ? "night" : "day")}{(c.rain ? "_rain" : "")}.png"; File.WriteAllBytes(file, t.EncodeToPNG()); var px = t.GetPixels32(); double mean = px.Where((_, i) => i % 97 == 0).Average(x => (x.r + x.g + x.b) / 3.0); int pink = px.Where((_, i) => i % 97 == 0).Count(x => x.r > 240 && x.g < 40 && x.b > 240); UnityEngine.Object.DestroyImmediate(t); Log($"picture {file}, brightness {mean:0} of 255{(pink > 200 ? ", PINK: a shader does not work" : "")}{(mean < 4 ? ", BLACK" : "")}");
             }
         }
-        finally { ShaderUtil.allowAsyncCompilation = slow; cam.targetTexture = null; UnityEngine.Object.DestroyImmediate(cam.gameObject); UnityEngine.Object.DestroyImmediate(quick.gameObject); rt.Release(); UnityEngine.Object.DestroyImmediate(rt); }
+        finally { if (crowd) crowd.Empty(); ShaderUtil.allowAsyncCompilation = slow; cam.targetTexture = null; UnityEngine.Object.DestroyImmediate(cam.gameObject); UnityEngine.Object.DestroyImmediate(quick.gameObject); rt.Release(); UnityEngine.Object.DestroyImmediate(rt); }
     }
 
     static string[] tries = new string[0]; // other values of the look for the next pictures: try soft Tonemapping.mode=Neutral Bloom.intensity=.1

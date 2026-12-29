@@ -65,6 +65,11 @@ public class ShibuyaTextureImporter : AssetPostprocessor
             var s = (TextureImporter)assetImporter; s.textureShape = TextureImporterShape.TextureCube; s.generateCubemap = TextureImporterGenerateCubemap.Cylindrical; s.sRGBTexture = false; s.mipmapEnabled = true; s.filterMode = FilterMode.Trilinear; s.wrapMode = TextureWrapMode.Clamp;
             s.SetPlatformTextureSettings(new TextureImporterPlatformSettings { name = "Standalone", overridden = true, maxTextureSize = 2048, format = TextureImporterFormat.BC6H, compressionQuality = 50 }); return;
         }
+        if (assetPath.StartsWith("Assets/Shibuya/People/"))
+        {
+            var p = (TextureImporter)assetImporter; bool colour = assetPath.EndsWith("_BC.png"), two = assetPath.EndsWith("_N.png") || assetPath.EndsWith("_Hair.png"); p.textureType = TextureImporterType.Default; p.sRGBTexture = colour; p.ignorePngGamma = true; p.alphaSource = TextureImporterAlphaSource.None; p.mipmapEnabled = true; p.streamingMipmaps = true; p.filterMode = FilterMode.Trilinear; p.wrapMode = TextureWrapMode.Clamp; p.anisoLevel = 4;
+            p.SetPlatformTextureSettings(new TextureImporterPlatformSettings { name = "Standalone", overridden = true, maxTextureSize = 2048, format = two ? TextureImporterFormat.BC5 : TextureImporterFormat.BC7, compressionQuality = 50 }); return;
+        }
         if (!assetPath.StartsWith("Assets/Shibuya/Textures/")) return;
         var n = Path.GetFileNameWithoutExtension(assetPath); var t = (TextureImporter)assetImporter; bool table = n.StartsWith("T_Palette") || n == "T_ShopDyes", tiny = n.StartsWith("T_Flat") || n == "T_White";
         t.textureType = TextureImporterType.Default; t.sRGBTexture = !(n.EndsWith("_N") || n.EndsWith("_ORM") || n.StartsWith("T_Flat")); t.npotScale = TextureImporterNPOTScale.None; t.ignorePngGamma = true;
