@@ -30,7 +30,7 @@ public class ShibuyaTraffic : MonoBehaviour
     bool Seated(Car c) => c.driver != null && Folk && c.driver.slot < Folk.bodies.Length && Folk.bodies[c.driver.slot] == c.driver;
     void Drive(Car c, float dt, Vector3 eye)
     {
-        var folk = Folk; if (!folk) { c.driver = null; return; } if (!Seated(c)) c.driver = null; if (c.driver == null) { if (c.near > 24) return; c.driver = folk.Enter(f => !f.rare && !f.female || f.suit && R() < .2f); if (c.driver == null) return; folk.Start(c.driver, "sit", R()); } else if (c.near > 27) { folk.Leave(c.driver); c.driver = null; return; }
+        var folk = Folk; if (!folk) { c.driver = null; return; } if (!Seated(c)) c.driver = null; if (c.driver == null) { if (c.near > 24) return; c.driver = folk.Enter(f => !f.rare && !f.female || f.suit && R() < .2f); if (c.driver == null) return; folk.Begin(c.driver, "sit", R()); } else if (c.near > 27) { folk.Leave(c.driver); c.driver = null; return; }
         folk.Advance(c.driver, dt, 0); var s = Seats[c.model.name]; folk.Place(c.driver, c.root.TransformPoint(new Vector3(s.x, s.y - .44f, s.z)), c.a, 1, eye);
     }
     void Drop(Car c) { if (Seated(c)) Folk.Leave(c.driver); Remove(c.paint); Remove(c.root.gameObject); cars.Remove(c); }
@@ -44,6 +44,12 @@ public class ShibuyaTraffic : MonoBehaviour
         }
         Step(1 / 60f, eye);
     }
+    /// <summary>every model once, parked side by side at one level of detail, for pictures</summary>
+    public void Row(int level, Vector3 at, Vector3 side, float yaw, Vector3 eye)
+    {
+        Empty(); only = level; float along = 0; foreach (var m in fleet.models) { var p = Mix[m.name].paints; var c = Make(m, p[p.Length > 2 ? 2 : 0]); c.a = yaw; along += m.width / 2; var q = at + side * along; along += m.width / 2 + .7f; c.x = q.x; c.z = q.z; c.plate = 2; cars.Add(c); Show(c, eye); } only = -1;
+    }
+    int only = -1;
     void Update() { var c = Camera.main; if (c && cars.Count > 0 && Time.deltaTime > 0) { if (!crowd || !crowd.isActiveAndEnabled) ShibuyaSignals.Step(Time.deltaTime); Step(Mathf.Min(Time.deltaTime, .1f), c.transform.position); } }
 
     void At(int route, float s, out float x, out float z, out float a)
@@ -58,7 +64,7 @@ public class ShibuyaTraffic : MonoBehaviour
         for (int tries = 0; tries < 12; tries++)
         {
             float q = R() * share; int r = 0; while (r < fleet.routes.Length - 1 && (q -= fleet.routes[r].share) > 0) r++; if (name == "bus" && (r == 8 || r == 9)) continue; float s = first ? R() * (Length(r) - 30) : 0; At(r, s, out float x, out float z, out float a);
-            if (cars.Exists(c => Vector2.Distance(new Vector2(c.x, c.z), new Vector2(x, z)) < (c.model.length + 9) * .62f + 2) || first && Vector2.Distance(new Vector2(x, z), new Vector2(2, -2)) < 22) continue;
+            if (cars.Exists(c => Vector2.Distance(new Vector2(c.x, c.z), new Vector2(x, z)) < (c.model.length + 9) * .62f + 2) || first && (Vector2.Distance(new Vector2(x, z), new Vector2(2, -2)) < 22 || Array.Exists(fleet.routes[r].stops, q0 => s > q0 - model.length / 2 - 1 && s < q0 + 45))) continue;
             bool slow = name == "bus" || name == "elf"; var car = Make(model, Mix[name].paints[random.Next(Mix[name].paints.Length)]); car.route = r; car.s = s; car.v = first ? 4 : 8; car.x = x; car.z = z; car.a = a; car.slow = slow; car.top = 7.6f + R() * 3 - (slow ? 1.6f : 0); car.turn = r == 8 || r == 9 ? 1 : 0; car.plate = name == "jpntaxi" || slow ? 7 + random.Next(4) : name == "nbox" ? 11 + random.Next(5) : random.Next(7); cars.Add(car); return;
         }
     }
@@ -95,7 +101,7 @@ public class ShibuyaTraffic : MonoBehaviour
     void Show(Car c, Vector3 eye)
     {
         c.root.SetPositionAndRotation(new Vector3(c.x, 0, c.z), Quaternion.Euler(0, c.a * Mathf.Rad2Deg, 0)); float d = c.near = Vector3.Distance(c.root.position, eye); int want = d < 15 ? 0 : d < 48 ? 1 : d < 210 ? 2 : 3; if (c.level >= 0 && want > c.level && d < new[] { 15, 48, 210 }[c.level] * 1.07f) want = c.level;
-        if (want != c.level) { c.level = want; bool seen = want < 3; c.body.enabled = seen; foreach (var t in c.tyres) t.GetComponent<MeshRenderer>().enabled = seen; if (seen) { c.shape.sharedMesh = c.model.body[want]; c.body.sharedMaterials = c.looks[want]; foreach (var t in c.tyres) t.sharedMesh = c.model.wheel[want]; } } if (want == 3) return;
+        if (only >= 0) want = only; if (want != c.level) { c.level = want; bool seen = want < 3; c.body.enabled = seen; foreach (var t in c.tyres) t.GetComponent<MeshRenderer>().enabled = seen; if (seen) { c.shape.sharedMesh = c.model.body[want]; c.body.sharedMaterials = c.looks[want]; foreach (var t in c.tyres) t.sharedMesh = c.model.wheel[want]; } } if (want == 3) return;
         float roll = c.s / c.model.radius * Mathf.Rad2Deg; for (int i = 0; i < c.wheels.Length; i++) c.wheels[i].localRotation = Quaternion.Euler(0, (c.axle[i] == 0 ? c.steer * Mathf.Rad2Deg : 0) + (c.side[i] > 0 ? 0 : 180), 0) * Quaternion.Euler(roll % 360 * c.side[i], 0, 0);
         var s = new Vector4(Mathf.Round(c.brake * 8) / 8, c.turn != 0 && Mathf.Repeat(blink * 1.35f, 1) > .5f ? 1 : 0, c.plate, 0); if (s != c.state) { c.state = s; c.paint.SetVector(State, s); }
     }

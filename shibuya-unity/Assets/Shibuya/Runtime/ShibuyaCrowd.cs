@@ -35,7 +35,7 @@ public class ShibuyaCrowd : MonoBehaviour
             int goal = R3(g.goals.Length); if (g.Way(goal, x, z, out _) is var left && (left > 1e8f || left < 12)) continue; bool free = true; foreach (var p in walkers) if (p != o && (p.x - x) * (p.x - x) + (p.z - z) * (p.z - z) < .8f) { free = false; break; } if (!free) continue;
             o.x = x; o.z = z; o.y = g.Height(x, z); o.goal = goal; o.vx = o.vz = 0; o.pace = 1.05f + R() * .55f; o.seed = R(); o.lag = 0; o.group = -1; o.state = State.Walk; o.fade = first ? 1 : 0; o.gait = people.Gait(o.body, o.pace); g.Way(goal, x, z, out var dir); o.yaw = Mathf.Atan2(dir.x, dir.y); o.habit = R() < .17f ? ShibuyaPeople.Text : R() < .06f && !o.body.female ? ShibuyaPeople.Call : 0;
             var b = o.body; b.clip[0] = b.clip[1] = o.gait; b.phase[0] = b.phase[1] = R() * people.cast.clips[o.gait].count; b.mix = b.now = 0; if (first) { b.holdKind = 0; o.vx = dir.x * o.pace; o.vz = dir.y * o.pace; }
-            float room = g.Room(x, z); if (first && room < 2.2f && room > .5f && R() < .45f) { o.state = State.Stand; o.timer = 10 + R() * 60; o.vx = o.vz = 0; people.Start(b, "idle", R()); o.yaw = Away(x, z) + (R() - .5f) * 1.2f; if (R() < .5f) o.habit = ShibuyaPeople.Text; } return true;
+            float room = g.Room(x, z); if (first && room < 2.2f && room > .5f && R() < .45f) { o.state = State.Stand; o.timer = 10 + R() * 60; o.vx = o.vz = 0; people.Begin(b, "idle", R()); o.yaw = Away(x, z) + (R() - .5f) * 1.2f; if (R() < .5f) o.habit = ShibuyaPeople.Text; } return true;
         }
         return false;
     }
@@ -47,7 +47,7 @@ public class ShibuyaCrowd : MonoBehaviour
         var stand = walkers.FindAll(o => o.state == State.Stand); int group = 0; for (int i = 0; i + 2 < stand.Count; i++)
         {
             if (R() > .5f) continue; int n = R() < .6f ? 2 : 3; float a0 = R() * 6.28f, cx = stand[i].x, cz = stand[i].z; bool ok = true; for (int k = 0; k < n; k++) { float a = a0 + k * 6.283f / n; if (ground.Room(cx + Mathf.Sin(a) * .52f, cz + Mathf.Cos(a) * .52f) < .35f) ok = false; } if (!ok) continue;
-            for (int k = 0; k < n; k++) { var o = stand[i + k]; float a = a0 + k * 6.283f / n; o.x = cx + Mathf.Sin(a) * .52f; o.z = cz + Mathf.Cos(a) * .52f; o.y = ground.Height(o.x, o.z); o.group = group; o.habit = 0; o.face = o.yaw = a + Mathf.PI + (R() - .5f) * .4f; o.timer = R() * 6; people.Start(o.body, k == 0 ? "talk" : "listen", R()); } i += n - 1; group++;
+            for (int k = 0; k < n; k++) { var o = stand[i + k]; float a = a0 + k * 6.283f / n; o.x = cx + Mathf.Sin(a) * .52f; o.z = cz + Mathf.Cos(a) * .52f; o.y = ground.Height(o.x, o.z); o.group = group; o.habit = 0; o.face = o.yaw = a + Mathf.PI + (R() - .5f) * .4f; o.timer = R() * 6; people.Begin(o.body, k == 0 ? "talk" : "listen", R()); } i += n - 1; group++;
         }
     }
     static float Bend(float a) => Mathf.Atan2(Mathf.Sin(a), Mathf.Cos(a)); static int Square(float x, float z) => Mathf.FloorToInt(x + 1000) * 4096 + Mathf.FloorToInt(z + 1000);
@@ -114,7 +114,7 @@ public class ShibuyaCrowd : MonoBehaviour
     /// <summary>a row of people standing still, to look at them closely</summary>
     public void Row(int first, int n, Vector3 at, Vector3 right, float yaw, Vector3 eye)
     {
-        Empty(); people.Open(); for (int i = 0; i < n; i++) { int f = (first + i) % people.cast.faces.Length; var face = people.cast.faces[f]; var b = people.Enter(x => x == face); if (b == null) return; people.Start(b, "idle", R()); people.Place(b, at + right * (i - (n - 1) / 2f), yaw, 1, eye); } people.Flush();
+        Empty(); people.Open(); for (int i = 0; i < n; i++) { int f = (first + i) % people.cast.faces.Length; var face = people.cast.faces[f]; var b = people.Enter(x => x == face); if (b == null) return; people.Begin(b, "idle", R()); people.Place(b, at + right * (i - (n - 1) / 2f), yaw, 1, eye); } people.Flush();
     }
 
     void Shops(bool first)
@@ -126,7 +126,7 @@ public class ShibuyaCrowd : MonoBehaviour
             if (d > 25 || !open.Add(s)) continue; foreach (var p in posts)
             {
                 if (p.shop != s || p.role == "mann" || p.role == "cust" && R() < .25f) continue; bool clerk = p.role == "staff"; var b = people.Enter(f => clerk ? Clerks.Contains(f.id) : !Never.Contains(f.id)); if (b == null) return; b.scale = b.female ? .9f : .94f; b.root.localScale = Vector3.one * b.scale;
-                var o = new One { body = b, post = p, seed = R(), yaw = p.yaw + (p.role == "cust" ? (R() - .5f) * .7f : 0), next = 6 + R() * 14, habit = p.role == "cust" && R() < .3f ? ShibuyaPeople.Text : 0 }; people.Start(b, p.role == "sit" ? "sit" : clerk && R() < .45f ? "work" : "idle", R()); inside.Add(o);
+                var o = new One { body = b, post = p, seed = R(), yaw = p.yaw + (p.role == "cust" ? (R() - .5f) * .7f : 0), next = 6 + R() * 14, habit = p.role == "cust" && R() < .3f ? ShibuyaPeople.Text : 0 }; people.Begin(b, p.role == "sit" ? "sit" : clerk && R() < .45f ? "work" : "idle", R()); inside.Add(o);
             }
         }
     }

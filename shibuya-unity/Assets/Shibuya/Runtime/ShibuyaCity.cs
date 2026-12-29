@@ -8,8 +8,8 @@ using UnityEngine.Rendering.HighDefinition;
 [ExecuteAlways]
 public class ShibuyaCity : MonoBehaviour
 {
-    [Serializable] public class Shop { public string name; public Vector3 at; public ShibuyaStock stock; public Light[] lights = new Light[0]; public HDAdditionalReflectionData probe; [NonSerialized] public bool seen, drawn, near; }
-    public Shop[] shops = new Shop[0]; public Light sun; public Light[] lamps = new Light[0]; public HDAdditionalReflectionData[] probes = new HDAdditionalReflectionData[0]; public Volume day, dark, indoors; public ShibuyaCrowd crowd; public ShibuyaTraffic traffic; [HideInInspector] public Vector3[] path = new Vector3[0]; public Vector3 sunlight = new Vector3(-.353f, -.788f, .504f);
+    [Serializable] public class Shop { public string name; public Vector3 at; public ShibuyaStock stock; public Light[] lights = new Light[0]; public HDAdditionalReflectionData probe; public Cubemap byDay, byNight; [NonSerialized] public bool seen, drawn, near; }
+    public Shop[] shops = new Shop[0]; public Light sun; public Light[] lamps = new Light[0]; public HDAdditionalReflectionData[] probes = new HDAdditionalReflectionData[0]; public Cubemap[] byDay = new Cubemap[0], byNight = new Cubemap[0]; public Volume day, dark, indoors; public ShibuyaCrowd crowd; public ShibuyaTraffic traffic; [HideInInspector] public Vector3[] path = new Vector3[0]; public Vector3 sunlight = new Vector3(-.353f, -.788f, .504f);
     public bool night, rain; [Tooltip("light was baked for day and night")] public bool baked; [Tooltip("metres")] public float goods = 42, lit = 45, moving = 16;
     static readonly int Night = Shader.PropertyToID("_ShibuyaNight"), Wet = Shader.PropertyToID("_ShibuyaWet"); int turn, waiting;
 
@@ -20,15 +20,22 @@ public class ShibuyaCity : MonoBehaviour
     {
         Shader.SetGlobalFloat(Night, night ? 1 : 0); Shader.SetGlobalFloat(Wet, rain ? 1 : 0);
         if (day) day.weight = night ? 0 : 1; if (dark) dark.weight = night ? 1 : 0;
-        if (sun) { sun.transform.rotation = Quaternion.LookRotation(night ? new Vector3(-.35f, -.75f, -.55f) : sunlight); sun.lightUnit = LightUnit.Lux; sun.intensity = night ? .3f : rain ? 9000 : 95000; sun.useColorTemperature = true; sun.colorTemperature = night ? 8000 : 5700; }
+        if (sun) { sun.transform.rotation = Quaternion.LookRotation(night ? new Vector3(-.35f, -.75f, -.55f) : sunlight); sun.lightUnit = LightUnit.Lux; sun.intensity = night ? .3f : rain ? 9000 : 95000; sun.useColorTemperature = true; sun.colorTemperature = night ? 8000 : 5700; sun.enabled = !night; /* the moon cannot be seen between these lights, but its shadows cost 4 ms */ }
         foreach (var l in lamps) if (l && l.gameObject.activeSelf != night) l.gameObject.SetActive(night); // drawn once when it is switched on
-        Bounce(); foreach (var s in shops) s.seen = false;
-        waiting = probes.Length;
+        Bounce(); foreach (var s in shops) { s.seen = false; if (s.probe) Stored(s.probe, s.byDay, s.byNight); }
+        waiting = 0; for (int i = 0; i < probes.Length; i++) if (probes[i] && !Stored(probes[i], i < byDay.Length ? byDay[i] : null, i < byNight.Length ? byNight[i] : null)) waiting = probes.Length;
     }
+    /// <summary>surroundings that were drawn beforehand, see "reflections" in the editor; otherwise they are drawn while walking</summary>
+    bool Stored(HDAdditionalReflectionData p, Cubemap d, Cubemap n)
+    {
+        var t = night ? n : d; if (!t || live) { if (p.mode != ProbeSettings.Mode.Realtime) p.mode = ProbeSettings.Mode.Realtime; return false; }
+        if (p.mode != ProbeSettings.Mode.Custom) p.mode = ProbeSettings.Mode.Custom; if (p.customTexture != t) p.customTexture = t; return true;
+    }
+    [NonSerialized] public bool live;
     /// <summary>stored reflections are drawn again one after the other: all at once would need too much graphics memory</summary>
     public void Refresh()
     {
-        if (waiting > 0) { if (Application.isPlaying && sliced && Time.frameCount % 8 != 0) return; if (probes[--waiting]) probes[waiting].RequestRenderNextUpdate(); return; }
+        if (waiting > 0) { if (Application.isPlaying && sliced && Time.frameCount % 8 != 0) return; if (probes[--waiting] && probes[waiting].mode == ProbeSettings.Mode.Realtime) probes[waiting].RequestRenderNextUpdate(); return; }
         if (Application.isPlaying && !sliced) { sliced = true; foreach (var p in probes) if (p) p.settingsRaw.timeSlicing = true; foreach (var s in shops) if (s.probe) s.probe.settingsRaw.timeSlicing = true; } // from now on one side of the surroundings per frame
     }
     // what costs a noticeable moment is done one after the other: switching lights and drawing their shadows
@@ -52,7 +59,7 @@ public class ShibuyaCity : MonoBehaviour
     {
         float d = Vector3.Distance(eye, s.at), slack = first ? 0 : 6;
         if (s.stock) { if (d < goods) { if (!s.stock.Open) Tell("goods of " + s.name + " " + s.stock.Count); s.stock.Show(true); } else if (d > goods + slack && Application.isPlaying) { if (s.stock.Open) Tell("no goods of " + s.name); s.stock.Show(false); } }
-        if (s.probe) { bool on = d < goods; if (s.probe.enabled != on) s.probe.enabled = on; if (!on) s.seen = false; else if (!s.seen) { s.seen = true; Tell("reflection of " + s.name); s.probe.RequestRenderNextUpdate(); } }
+        if (s.probe) { bool on = d < goods; if (s.probe.enabled != on) s.probe.enabled = on; if (!on) s.seen = false; else if (!s.seen) { s.seen = true; if (s.probe.mode == ProbeSettings.Mode.Realtime) { Tell("reflection of " + s.name); s.probe.RequestRenderNextUpdate(); } } }
         bool near = d < lit + (first ? 0 : 4); if (first || s.near != near) { s.near = near; Tell((near ? "lights of " : "no lights of ") + s.name); foreach (var l in s.lights) if (l && (l.gameObject.activeSelf != near || !first)) Later(l, near ? 1 : 0, first); }
         if (near && s.stock && s.stock.Complete != s.drawn) { s.drawn = s.stock.Complete; foreach (var l in s.lights) if (l) Later(l, 2, first); } // once more with the goods
     }

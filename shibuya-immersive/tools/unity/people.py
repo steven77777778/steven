@@ -83,6 +83,17 @@ PAINTS = 'paint pblack black rubber frit gap under liner chrome mirror alloy all
 PILLAR = dict(jpntaxi=-.05, alphard=.05, prius=-.27, crown=-.19, nbox=-.12, hiace=.68, gtr=-.63, elf=1.5, bus=9) # glass behind the B pillar is tinted
 VERTEX = np.dtype([('p', '<f4', 3), ('n', '<f2', 4), ('t', '<f2', 4), ('uv', '<f4', 2), ('pal', '<f2', 2)])
 def tangent(n): s = np.cross(np.where(np.abs(n[:, 1:2]) < .9, [[0., 1, 0]], [[1., 0, 0]]), n); return np.c_[unit(s), np.ones(len(n))]
+def coarse(P, N, A, parts, fine):
+    """simplified models keep some corners of gaps and edges, whose darkness and normals would spread over whole doors: take both from the full surface around instead"""
+    from scipy.spatial import cKDTree
+    rng = np.random.default_rng(5); a, b, c = (P[fine[:, i]] for i in range(3)); area = np.linalg.norm(np.cross(b - a, c - a), axis=1); t = rng.choice(len(fine), 120000, p=area / area.sum()); u = rng.random((len(t), 2)); u = np.where(u.sum(1, keepdims=True) > 1, 1 - u, u); w = np.c_[1 - u.sum(1), u][:, :, None]
+    at = (P[fine[t]] * w).sum(1); n = unit((N[fine[t]] * w).sum(1)); o = (A[fine[t]][:, :, None] * w).sum(1)[:, 0]; tree = cKDTree(at); C, NN, AA, out = [], [], [], []; base = 0
+    for s, g in parts:
+        if not len(g): out.append((s, g)); continue
+        f = unit(np.cross(P[g[:, 1]] - P[g[:, 0]], P[g[:, 2]] - P[g[:, 0]])); f *= np.where((f * N[g].sum(1)).sum(1, keepdims=True) < 0, -1, 1); q = g.ravel(); F = np.repeat(f, 3, 0); mid = np.repeat(P[g].mean(1), 3, 0); p = P[q] + (mid - P[q]) * .06
+        d, k = tree.query(p, 48); ok = ((n[k] * F[:, None]).sum(2) > .55) & (d < .14); weight = ok / (d + .02); sure = ok.sum(1) > 3; total = np.maximum(weight.sum(1), 1e-9); nn = np.where(sure[:, None], unit((n[k] * weight[:, :, None]).sum(1)), F); aa = np.where(sure, (o[k] * weight).sum(1) / total, A[q])
+        key = np.c_[q, np.round(nn * 48), np.round(aa * 24)].astype('i8'); _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True); C.append(q[first]); NN.append(nn[first]); AA.append(aa[first]); out.append((s, base + inv.ravel().reshape(-1, 3))); base += len(first)
+    return np.concatenate(C), np.concatenate(NN), np.concatenate(AA), out
 def cars():
     p = Pak('cars'); d = os.path.join(OUT, 'Assets', 'Shibuya', 'Cars'); os.makedirs(d, exist_ok=True); mats = p.meta['mats']; out = []; total = 0
     def save(name, P, N, U, A, M, parts):
@@ -99,7 +110,10 @@ def cars():
             for l in range(3):
                 parts = [('Car', part(lod['o'][l]))]
                 if lod['t']: g = part(lod['t'][l]); m = np.array(mats)[M[g[:, 0]]]; back = P[g].mean(1)[:, 0] < PILLAR[k]; parts += [('Glass', g[(m == 'glass') & ~back]), ('Dark', g[(m == 'glass') & back]), ('Front', g[(m == 'wglass') | (m == 'glassp') | (m == 'clear')]), ('Red', g[m == 'red'])]
-                total += save(f'{k}{w}{l}', P, N[:, :3], U, np.clip(N[:, 3], 0, 1), own, parts); slots[w] = slots.get(w, []) + ['|'.join(s for s, i in parts if len(i))]
+                A = np.clip(N[:, 3], 0, 1)
+                if l == 0: full = np.concatenate([g for _, g in parts if len(g)]); total += save(f'{k}{w}{l}', P, N[:, :3], U, A, own, parts)
+                else: q, n, a, parts = coarse(P, unit(N[:, :3]), A, parts, full); total += save(f'{k}{w}{l}', P[q], n, U[q], a, own[q], parts)
+                slots[w] = slots.get(w, []) + ['|'.join(s for s, i in parts if len(i))]
         out.append(dict(name=k, length=c['len'], width=c['W'], height=c['H'], radius=c['R'], inset=c['inset'], tyre=c['tw'], dual=c['dual'], axles=c['wh'], slots=slots['']))
     from PIL import Image; Image.open(io.BytesIO(p.raw('atlas'))).convert('RGBA').save(os.path.join(d, 'atlas.png')); H = world()[0]
     json.dump(dict(cars=out, routes=routes(H['crosswalks'])), open(os.path.join(d, 'traffic.json'), 'w'), separators=(',', ':')); print(f'{len(out)} cars, {total:,} triangles in all levels')

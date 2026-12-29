@@ -74,7 +74,7 @@ public class ShibuyaPeople : MonoBehaviour
     public int Pick(string kind, bool female, int n = -1) { if (!clips.TryGetValue(kind + (female ? 1 : 0), out var l) && !clips.TryGetValue(kind + (female ? 0 : 1), out l)) return 0; return l[n >= 0 ? Mathf.Min(n, l.Count - 1) : random.Next(l.Count)]; }
     /// <summary>the walk whose steps fit this pace best</summary>
     public int Gait(Body b, float pace) { var l = clips["walk" + (b.female ? 1 : 0)]; int best = l[0]; float d = 9; foreach (int i in l) { float e = Mathf.Abs(cast.clips[i].speed * b.scale - pace) + R() * .25f; if (e < d) { d = e; best = i; } } return best; }
-    public void Start(Body b, string kind, float phase) { int c = Pick(kind, b.female); b.clip[0] = b.clip[1] = c; b.phase[0] = b.phase[1] = phase * cast.clips[c].count; b.mix = b.now = 0; }
+    public void Begin(Body b, string kind, float phase) { int c = Pick(kind, b.female); b.clip[0] = b.clip[1] = c; b.phase[0] = b.phase[1] = phase * cast.clips[c].count; b.mix = b.now = 0; }
     public void Change(Body b, int to, bool inStep = false) { int n = 1 - b.now; var was = cast.clips[b.clip[b.now]]; var c = cast.clips[to]; b.phase[n] = c.speed > 0 ? was.speed > 0 ? b.phase[b.now] / was.count * c.count : 0 : R() * c.count; b.clip[n] = to; b.now = n; }
     public bool Settled(Body b) => b.mix == b.now;
     /// <summary>advances both layers; steps follow the ground covered, so feet do not slide</summary>
