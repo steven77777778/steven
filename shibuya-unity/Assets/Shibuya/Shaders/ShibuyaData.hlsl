@@ -48,7 +48,7 @@ void GetSurfaceAndBuiltinData(FragInputs input, float3 V, inout PositionInputs p
     float nits = lerp(_ShibuyaGlow.x, _ShibuyaGlow.y, _ShibuyaNight);
     if (_ShibuyaOutdoor.z > 9.5) // lamps of the signals: 10 11 12 one road, 13 14 15 the other, 16 17 walkers
     {
-        float l = _ShibuyaOutdoor.z - 10.0; bool on = l > 5.5 ? abs(_ShibuyaLamps.z - (l > 6.5 ? 2.0 : 0.0)) < 0.5 : abs((l > 2.5 ? _ShibuyaLamps.y : _ShibuyaLamps.x) - fmod(l, 3.0)) < 0.5; nits *= on ? 1.0 : 0.0003; color *= 0.1;
+        float l = _ShibuyaOutdoor.z - 10.0; bool on = l > 5.5 ? abs(_ShibuyaLamps.z - (l > 6.5 ? 2.0 : 0.0)) < 0.5 : abs((l > 2.5 ? _ShibuyaLamps.y : _ShibuyaLamps.x) - fmod(l, 3.0)) < 0.5; nits *= on ? 1.0 : 0.0003;
     }
 
 #if defined(_KIND_VARIANT)
@@ -68,7 +68,7 @@ void GetSurfaceAndBuiltinData(FragInputs input, float3 V, inout PositionInputs p
     float across = abs(uv.x - 0.5); color = color * (0.82 + 0.3 * smoothstep(0.42, 0.0, across)) + 0.03 * smoothstep(0.03, 0.0, across);
 #else
     float3 scan = TAKE(_BaseColorMap, uv).rgb, orm = TAKE(_MaskMap, uv).rgb; n = TAKE(_NormalMap, uv).rgb * 2.0 - 1.0; n.xy *= _ShibuyaRough.z; glow = (_ShibuyaCells.w > 0.5 ? paint.rgb * paint.a : scan) * nits;
-    color = min(paint.rgb * scan * _ShibuyaTint.rgb, 0.9); rough *= _ShibuyaRough.x + _ShibuyaRough.y * orm.g; metal = saturate(metal + orm.b); ao = orm.r;
+    color = min(paint.rgb * scan * _ShibuyaTint.rgb, 0.9); rough *= _ShibuyaRough.x + _ShibuyaRough.y * orm.g; metal = saturate(metal + orm.b); ao = orm.r; if (_ShibuyaOutdoor.z > 9.5) color *= 0.06; // dark glass in front of the lamps
     if (_ShibuyaOutdoor.x > 0.0) // dirt that does not repeat with the texture: large patches, and splashes on the lowest half metre of walls
     {
         float2 q = abs(N.y) > 0.6 ? place.xz : float2(place.x + place.z, place.y * 0.6); float blotch = Noise(q * 0.37) * 0.6 + Noise(q * 1.9) * 0.4; color *= lerp(1.0, 0.74 + 0.42 * blotch, _ShibuyaOutdoor.x);

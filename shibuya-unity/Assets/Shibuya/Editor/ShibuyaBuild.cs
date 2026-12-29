@@ -194,6 +194,21 @@ public static partial class Shibuya
         bool No(string n) => without.Contains(n); T Of<T>() where T : VolumeComponent => p.TryGet<T>(out var c0) ? c0 : p.Add<T>(); if (No("gi")) Is(Of<GlobalIllumination>().enable, false); if (No("ssr")) Is(Of<ScreenSpaceReflection>().enabled, false); if (No("fog")) Is(Of<Fog>().enabled, false); if (No("spec")) Is(Of<IndirectLightingController>().reflectionProbeIntensityMultiplier, 0); if (No("ao")) Is(Of<ScreenSpaceAmbientOcclusion>().intensity, 0); if (No("clouds")) Is(Of<VisualEnvironment>().cloudType, 0); if (No("bounce")) Is(Of<IndirectLightingController>().indirectDiffuseLightingMultiplier, 0);
         if (No("probes")) foreach (var q in UnityEngine.Object.FindObjectsByType<HDAdditionalReflectionData>()) q.enabled = false;
     }
+    /// <summary>what the light baker sees of every object: colour and own light. Unity keeps these lists private, hence the reflection.</summary>
+    static void Baker()
+    {
+        const System.Reflection.BindingFlags any = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public; var c = City(); if (!UnityEngine.LightTransport.InputExtraction.ExtractFromScene(out var given)) throw new Exception("the baker gives no answer");
+        var b = given.GetType().GetProperty("bakeInput", any).GetValue(given); var type = b.GetType(); object Ask(string name, params object[] a) => type.GetMethods(any).First(m => m.Name == name && m.GetParameters().Length == a.Length).Invoke(b, a); uint Many(string name) => Convert.ToUInt32(type.GetProperty(name, any).GetValue(b)); T Field<T>(object o, string name) => (T)o.GetType().GetField(name, any).GetValue(o);
+        (Vector4 mean, float max, int odd, uint w, uint h) Look(object t) { var d = Field<Vector4[]>(t, "data"); var r = Field<object>(t, "resolution"); Vector4 sum = default; float max = 0; int odd = 0, n = 0; foreach (var q in d) { if (float.IsNaN(q.x + q.y + q.z) || float.IsInfinity(q.x + q.y + q.z)) { odd++; continue; } if (q.w > 0 || q.x + q.y + q.z > 0) { sum += q; n++; } max = Mathf.Max(max, q.x, Mathf.Max(q.y, q.z)); } return (sum / Mathf.Max(n, 1), max, odd, Field<uint>(r, "width"), Field<uint>(r, "height")); }
+        var names = new Dictionary<V3, string>(); foreach (var r in UnityEngine.Object.FindObjectsByType<MeshRenderer>()) names[r.transform.position] = r.name + " [" + string.Join(" ", r.sharedMaterials.Where(m => m && (m.globalIlluminationFlags & MaterialGlobalIlluminationFlags.BakedEmission) != 0).Select(m => m.name).Take(4)) + "]";
+        uint count = Many("instanceCount"); var rows = new List<(float light, string text)>(); int bright = 0, strange = 0; var seen = new Dictionary<int, ((Vector4 mean, float max, int odd, uint w, uint h) own, (Vector4 mean, float max, int odd, uint w, uint h) colour)>();
+        for (uint i = 0; i < count; i++)
+        {
+            var m = Field<Matrix4x4>(Ask("instance", i), "transform"); int k = (int)Ask("instanceToEmissiveIndex", i); if (k < 0) continue; if (!seen.TryGetValue(k, out var s)) seen[k] = s = (Look(Ask("GetEmissiveTextureData", (uint)k)), Look(Ask("GetAlbedoTextureData", (uint)k)));
+            if (s.own.max > 0) bright++; if (s.own.odd + s.colour.odd > 0) strange++; V3 at = m.GetColumn(3); rows.Add((s.own.mean.x + s.own.mean.y + s.own.mean.z, $"{(names.TryGetValue(at, out var n) ? n : "?")} at {at.x:0} {at.z:0}: {s.own.w}x{s.own.h}, own light {s.own.mean.x:0.###} {s.own.mean.y:0.###} {s.own.mean.z:0.###}, most {s.own.max:0.#}, colour {s.colour.mean.x:0.00} {s.colour.mean.y:0.00} {s.colour.mean.z:0.00}, not a number {s.own.odd} {s.colour.odd}"));
+        }
+        Log($"baker, {(c.night ? "night" : "day")}: {count} objects, {Many("emissiveTextureCount")} pictures of light, {bright} objects shine, {strange} with values that are not numbers\n    " + string.Join("\n    ", rows.OrderByDescending(r => r.light).Take(14).Select(r => r.text)) + "\n  city:\n    " + string.Join("\n    ", rows.Where(r => r.text.Contains("Sign_") || r.text.Contains("Window")).Take(24).Select(r => r.text)));
+    }
     /// <summary>who uses the graphics memory</summary>
     static void Memory()
     {
