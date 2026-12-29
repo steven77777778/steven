@@ -37,6 +37,27 @@ float2 WindowRoom(float2 uv, float3 view, out float blind, out float lit)
     return (float2(fmod(room, 4.0), floor(room / 4.0)) + q) / 4.0;
 }
 
+// what years of traffic do to a road, in metres of the city: repaired rectangles with sealed edges, sealed cracks, oil, grit; white lines wear off
+void Street(float2 p, float kind, inout float3 color, inout float rough)
+{
+#ifdef SHADER_STAGE_RAY_TRACING
+    float px = 0.02;
+#else
+    float px = max(length(ddx(p)), length(ddy(p)));
+#endif
+    float warp = Noise(p * 2.7) - 0.5, line0 = abs(Noise(p * 0.31 + warp * 0.16) - 0.5), line1 = abs(Noise(p * 0.53 + 17.0 - warp * 0.14) - 0.5), where = smoothstep(0.5, 0.62, Noise(p * 0.11 + 5.0)); float wide = 0.006 + px * 0.25;
+    float crack = max(1.0 - smoothstep(wide * 0.5, wide, line0 * 0.8), (1.0 - smoothstep(wide * 0.4, wide * 0.8, line1 * 0.8)) * where) * where * saturate(1.3 - px * 9.0);
+    if (kind > 1.5) // paint
+    {
+        float w = Noise(p * 2.1) * 0.34 + Noise(p * 8.7) * 0.3 + Noise(p * 37.0) * 0.36 * saturate(1.4 - px * 30.0) + 0.18 * saturate(px * 30.0 - 0.4), gone = smoothstep(0.6, 0.72, w) * 0.8; color = lerp(color * lerp(0.92, 1.0, Noise(p * 0.9)), 0.075, max(gone, crack * 0.75)); rough = lerp(rough, 0.85, gone); return;
+    }
+    const float2 cell = float2(7.4, 4.6); float2 g = float2(p.x * 0.94 + p.y * 0.342, p.y * 0.94 - p.x * 0.342) / cell, id = floor(g), f = frac(g); float h = Hash(id), k = Hash(id + 7.31);
+    float2 lo = 0.06 + 0.3 * float2(k, frac(h * 17.0)), hi = lo + 0.26 + 0.34 * float2(frac(h * 31.0), frac(k * 23.0)), e = min(f - lo, hi - f) * cell; float inside = min(e.x, e.y);
+    if (h > 0.74) { float soft = 0.012 + px; color *= lerp(1.0, 0.62 + 0.24 * k, smoothstep(-soft, soft, inside)); rough = lerp(rough, 0.8, 0.5 * step(0.0, inside)); color = lerp(color, 0.016, (1.0 - smoothstep(0.018, 0.03 + px, abs(inside))) * 0.7 * saturate(1.5 - px * 12.0)); }
+    color = lerp(color, 0.018, crack * 0.75); rough = lerp(rough, 0.45, crack); color *= 1.0 - 0.4 * smoothstep(0.72, 0.9, Noise(p * 1.7 + 31.0)); // sealed cracks, oil
+    float grit = saturate(1.5 - px * 160.0); if (grit > 0.0) { float s = Noise(p * 190.0); color *= 1.0 + (s - 0.5) * 0.9 * grit; rough = saturate(rough + (s - 0.5) * 0.2 * grit); }
+}
+
 void GetSurfaceAndBuiltinData(FragInputs input, float3 V, inout PositionInputs posInput, out SurfaceData surfaceData, out BuiltinData builtinData RAY_TRACING_OPTIONAL_PARAMETERS)
 {
 #if !defined(SHADER_STAGE_RAY_TRACING) && defined(LOD_FADE_CROSSFADE)
@@ -65,7 +86,7 @@ void GetSurfaceAndBuiltinData(FragInputs input, float3 V, inout PositionInputs p
     float blind, lit; float3 v = normalize(float3(dot(V, normalize(T)), dot(V, normalize(B)), max(dot(V, N), 0.03))); float2 at = WindowRoom(uv, v, blind, lit); float lod = clamp(log2(max(length(input.positionRWS) * 0.18, 1.0)), 0.0, 5.0);
     float3 room = blind > 0.0 ? float3(0.42, 0.41, 0.38) * blind : SAMPLE_TEXTURE2D_LOD(_BaseColorMap, sampler_BaseColorMap, Flip(at), lod).rgb; color = room * 0.12; rough = 0.04; metal = 0.0; glow = room * lit * nits;
 #elif defined(_KIND_LEAF)
-    float across = abs(uv.x - 0.5); color = color * (0.82 + 0.3 * smoothstep(0.42, 0.0, across)) + 0.03 * smoothstep(0.03, 0.0, across);
+    float across = abs(uv.x - 0.5); color = color * (0.82 + 0.3 * smoothstep(0.42, 0.0, across)) + 0.03 * smoothstep(0.03, 0.0, across); color = max(0.0, lerp(dot(color, float3(0.2126, 0.7152, 0.0722)).xxx, color, 1.25)); rough = max(rough, 0.62); ao = 0.6;
 #else
     float3 scan = TAKE(_BaseColorMap, uv).rgb, orm = TAKE(_MaskMap, uv).rgb; n = TAKE(_NormalMap, uv).rgb * 2.0 - 1.0; n.xy *= _ShibuyaRough.z; glow = (_ShibuyaCells.w > 0.5 ? paint.rgb * paint.a : scan) * nits;
     color = min(paint.rgb * scan * _ShibuyaTint.rgb, 0.9); rough *= _ShibuyaRough.x + _ShibuyaRough.y * orm.g; metal = saturate(metal + orm.b); ao = orm.r; if (_ShibuyaOutdoor.z > 9.5) color *= 0.06; // dark glass in front of the lamps
@@ -74,6 +95,7 @@ void GetSurfaceAndBuiltinData(FragInputs input, float3 V, inout PositionInputs p
         float2 q = abs(N.y) > 0.6 ? place.xz : float2(place.x + place.z, place.y * 0.6); float blotch = Noise(q * 0.37) * 0.6 + Noise(q * 1.9) * 0.4; color *= lerp(1.0, 0.74 + 0.42 * blotch, _ShibuyaOutdoor.x);
         if (abs(N.y) < 0.6) color *= lerp(1.0, 0.7 + 0.3 * smoothstep(0.1, 0.75, place.y - 0.25 * blotch), _ShibuyaOutdoor.x);
     }
+    if (_ShibuyaOutdoor.w > 0.5) Street(place.xz, _ShibuyaOutdoor.w, color, rough);
     if (_ShibuyaOutdoor.y * _ShibuyaWet > 0.0 && N.y > 0.8) // rain on the ground: darker, smoother, puddles in the low spots
     {
         float wet = _ShibuyaOutdoor.y * _ShibuyaWet, pool = smoothstep(0.52, 0.66, Noise(place.xz * 0.45) * 0.7 + Noise(place.xz * 2.3) * 0.3) * wet; color *= lerp(1.0, 0.55, wet); rough = lerp(lerp(rough, rough * 0.55, wet), 0.05, pool); n = lerp(n, float3(0.0, 0.0, 1.0), pool);
