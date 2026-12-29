@@ -53,7 +53,7 @@ public class ShibuyaCity : MonoBehaviour
     // the baked light arrives a moment after the scene, so this is asked again and again
     void Bounce() { if (!baked) return; var v = ProbeReferenceVolume.instance; string want = night || rain && wet ? "Night" : "Day"; /* in the rain no sun bounces from the walls; the light of the clouds comes on top of what is stored */ if (v.lightingScenario != null && v.lightingScenario != want) v.lightingScenario = want; }
     /// <summary>switches everything for somebody standing at this place</summary>
-    public void Around(Vector3 eye) { Bounce(); if (indoors) indoors.weight = Inside(eye); foreach (var s in shops) Near(s, eye, true); Pour(eye); if (drops && !Application.isPlaying) { drops.Simulate(1.6f, true, true); drops.Pause(); } }
+    public void Around(Vector3 eye) { Bounce(); if (indoors) indoors.weight = Inside(eye); foreach (var s in shops) Near(s, eye, true); Pour(eye); if (drops && rain && !Application.isPlaying) { drops.Simulate(1.6f, true, true); drops.Pause(); } }
     /// <summary>streaks of rain around the visitor, none under the roof of a shop</summary>
     void Pour(Vector3 eye)
     {

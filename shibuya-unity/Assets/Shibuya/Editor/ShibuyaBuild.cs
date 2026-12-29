@@ -135,7 +135,7 @@ public static partial class Shibuya
     static void RainProfile(VolumeProfile p)
     {
         var sky = Part<HDRISky>(p); Is(sky.hdriSky, AssetDatabase.LoadAssetAtPath<Cubemap>(Root + "/Sky/T_Sky_Rain.hdr") ?? throw new Exception("the picture of the sky is missing: Sky/T_Sky_Rain.hdr")); Is(sky.skyIntensityMode, SkyIntensityMode.Multiplier); Is(sky.multiplier, 9000 / 4.67f); Is(sky.rotation, 40); Is(Part<WhiteBalance>(p).temperature, -4); Is(Part<ColorAdjustments>(p).contrast, 20); Is(Part<ColorAdjustments>(p).saturation, -6);
-        var f = Part<Fog>(p); Is(f.meanFreePath, 420); Is(f.maximumHeight, 160); Is(f.albedo, new Color(.93f, .96f, 1)); Is(Part<Exposure>(p).compensation, .35f);
+        var f = Part<Fog>(p); Is(f.meanFreePath, 420); Is(f.maximumHeight, 160); Is(f.albedo, new Color(.93f, .96f, 1)); Is(Part<Exposure>(p).compensation, .65f);
     }
     static void Shower(ShibuyaCity c)
     {
