@@ -41,7 +41,7 @@ public static class ShibuyaShaderText
         foreach (var (name, value) in new[] { ("_StencilRefDepth", 8), ("_StencilWriteMask", 6), ("_StencilWriteMaskDepth", 9), ("_StencilRefGBuffer", 10), ("_StencilWriteMaskGBuffer", 15), ("_StencilRefMV", 40), ("_StencilWriteMaskMV", 41), ("_ZTestDepthEqualForOpaque", 3) }) t = Swap(t, $"(\\b{name}\\(\"{name}\", Int\\) = )\\d+", "${1}" + value);
         t = Swap(t, @"[ \t]*CustomEditor ""[^""]*""\r?\n", "");
         foreach (var name in new[] { "TransparentDepthPrepass", "TransparentBackface", "TransparentDepthPostpass" }.Concat(unused)) t = RemovePass(t, name);
-        return t;
+        return Regex.Replace(t, @"SubShader\s*\{\s*(Tags\s*\{[^{}]*\}\s*)?(//[^\n]*\n\s*)*\}", ""); // Unity does not take a block without passes
     }
     /// <summary>the blocks "Pass { ... }" with their names, for removing and for the test</summary>
     static string RemovePass(string t, string name)

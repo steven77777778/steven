@@ -29,6 +29,13 @@ BASE = ['SHADER_API_D3D11', 'SHADER_API_D3D12', 'SHADER_API_DESKTOP', 'SHADER_TA
 SETS = {'GBuffer': [['DECALS_OFF'], ['DECALS_3RT', 'PROBE_VOLUMES_L1', 'RENDERING_LAYERS'], ['DECALS_4RT', 'DECAL_SURFACE_GRADIENT', 'PROBE_VOLUMES_L2'], ['DECALS_OFF', 'DOTS_INSTANCING_ON', 'USE_LEGACY_LIGHTMAPS', 'PROBE_VOLUMES_L1'], ['DECALS_OFF', 'INSTANCING_ON'], ['DECALS_OFF', 'DEBUG_DISPLAY']], 'DepthOnly': [[], ['WRITE_NORMAL_BUFFER'], ['WRITE_NORMAL_BUFFER', 'WRITE_DECAL_BUFFER'], ['DOTS_INSTANCING_ON', 'USE_LEGACY_LIGHTMAPS']], 'MotionVectors': [['WRITE_NORMAL_BUFFER'], ['WRITE_NORMAL_BUFFER', 'WRITE_DECAL_BUFFER_AND_RENDERING_LAYER']], 'ShadowCaster': [[], ['DOTS_INSTANCING_ON', 'USE_LEGACY_LIGHTMAPS']],
     'Forward': [['SCREEN_SPACE_SHADOWS_OFF', 'DECALS_3RT', 'PUNCTUAL_SHADOW_MEDIUM', 'DIRECTIONAL_SHADOW_MEDIUM', 'AREA_SHADOW_MEDIUM', 'USE_CLUSTERED_LIGHTLIST', 'PROBE_VOLUMES_L1']], 'IndirectDXR': [['DECALS_OFF', 'PROBE_VOLUMES_L1']], 'ForwardDXR': [['PROBE_VOLUMES_L1']]}
 SKIP = {'FullScreenDebug', 'SubSurfaceDXR', 'DebugDXR', 'RayTracingPrepass'}; KINDS = dict(SURFACE=[], VARIANT=[], SIGN=[], WINDOW=[], LEAF=['_DOUBLESIDED_ON']); PEOPLE = dict(BODY=['_MATERIAL_FEATURE_SUBSURFACE_SCATTERING'], HEAD=['_MATERIAL_FEATURE_SUBSURFACE_SCATTERING'], STRANDS=['_ALPHATEST_ON'])
+def whole(path):
+    """every SubShader has at least one pass and all brackets close: Unity's own parser wants both"""
+    t = re.sub(r'//[^\n]*', '', re.sub(r'HLSL(INCLUDE|PROGRAM).*?ENDHLSL', '', open(path, encoding='utf-8-sig').read(), flags=re.S)); assert t.count('{') == t.count('}'), path + ': brackets'
+    for m in re.finditer(r'SubShader\s*\{', t):
+        d, i = 1, m.end()
+        while d: d += {'{': 1, '}': -1}.get(t[i], 0); i += 1
+        assert re.search(r'\bPass\b', t[m.end():i]), path + ': SubShader without a pass'
 def compile(job):
     title, code, stage, defs = job; ray = stage == 'lib'; entry = re.search(r'#pragma ' + dict(vs='vertex', ps='fragment').get(stage, 'none') + r'\s+(\w+)', code); f = f'{W}/{abs(hash((title, stage, tuple(defs))))}.hlsl'
     text = re.sub(r'#include_with_pragmas', '#include', code); text = re.sub(r'(?m)^\s*#pragma (?!once|warning|pack).*$', '', text); open(f, 'w').write(text)
@@ -36,7 +43,7 @@ def compile(job):
     r = subprocess.run([DXC, '-T', 'lib_6_5' if ray else stage + '_6_5', *([] if ray else ['-E', entry[1]]), '-HV', '2018', '-Zpc', '-flegacy-macro-expansion', '-I', W + '/inc', '-I', GFX, '-Wno-everything', *[x for v in d for x in ('-D', v if '=' in v else v + '=1')], f, '-Fo', '/dev/null'], capture_output=True, text=True, env=dict(os.environ, LD_LIBRARY_PATH=os.path.dirname(DXC) + '/../lib'))
     bad = [l.replace(W, '').replace(GFX, '') for l in r.stderr.splitlines() if 'error' in l.lower()]; return title, stage, defs, r.returncode, bad
 def main():
-    jobs = []; city, people = generate()
+    jobs = []; city, people = generate(); whole(city); whole(people)
     for label, path, kinds in (('Lit', LIT + 'Lit.shader', {'': []}), ('City', city, KINDS), ('People', people, PEOPLE)):
         P = passes(path); print(label, 'passes:', ' '.join(P))
         for name, code in P.items():
