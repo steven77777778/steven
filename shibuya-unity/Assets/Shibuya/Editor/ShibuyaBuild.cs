@@ -133,25 +133,33 @@ public static partial class Shibuya
     static void Time(string when, bool rain) { if (when != "day" && when != "night") throw new Exception("time day or time night"); var c = City(); c.Set(when == "night", rain); EditorUtility.SetDirty(c); EditorSceneManager.MarkSceneDirty(c.gameObject.scene); EditorSceneManager.SaveScene(c.gameObject.scene); }
 
     /// <summary>Light that bounces: probes every metre near walls, and how much sky each of them sees. Uses the graphics card.</summary>
-    static IEnumerator Light()
+    static IEnumerator Light(bool quick, bool[] times)
     {
         var c = City(); var scene = c.gameObject.scene; var file = Made + "/Probes.asset"; var set = AssetDatabase.LoadAssetAtPath<ProbeVolumeBakingSet>(file);
         if (!set) { set = ScriptableObject.CreateInstance<ProbeVolumeBakingSet>(); typeof(ProbeVolumeBakingSet).GetMethod("SetDefaults", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public)?.Invoke(set, null); AssetDatabase.CreateAsset(set, file); }
-        set.minDistanceBetweenProbes = 1; set.simplificationLevels = 3; set.skyOcclusion = true; set.skyOcclusionBakingSamples = 512; set.TryAddScene(AssetDatabase.AssetPathToGUID(scene.path)); EditorUtility.SetDirty(set); var first = NewCamera("Start"); first.gameObject.hideFlags = HideFlags.DontSave; var small = new RenderTexture(64, 64, 24); first.targetTexture = small; first.Render(); yield return null; first.targetTexture = null; UnityEngine.Object.DestroyImmediate(first.gameObject); UnityEngine.Object.DestroyImmediate(small); // the probe system starts with the first picture
+        set.minDistanceBetweenProbes = quick ? 3 : 1; set.simplificationLevels = 3; set.skyOcclusion = true; set.skyOcclusionBakingSamples = quick ? 64 : 512; set.TryAddScene(AssetDatabase.AssetPathToGUID(scene.path)); EditorUtility.SetDirty(set); var first = NewCamera("Start"); first.gameObject.hideFlags = HideFlags.DontSave; var small = new RenderTexture(64, 64, 24); first.targetTexture = small; first.Render(); yield return null; first.targetTexture = null; UnityEngine.Object.DestroyImmediate(first.gameObject); UnityEngine.Object.DestroyImmediate(small); // the probe system starts with the first picture
         ProbeReferenceVolume.instance.SetActiveBakingSet(set);
-        var settings = new LightingSettings { name = "Shibuya", bakedGI = true, lightmapper = LightingSettings.Lightmapper.ProgressiveGPU, mixedBakeMode = MixedLightingMode.IndirectOnly, indirectSampleCount = 256, environmentSampleCount = 256, maxBounces = 3 }; 
+        var settings = new LightingSettings { name = "Shibuya", bakedGI = true, lightmapper = LightingSettings.Lightmapper.ProgressiveGPU, mixedBakeMode = MixedLightingMode.IndirectOnly, indirectSampleCount = quick ? 32 : 256, environmentSampleCount = quick ? 32 : 256, maxBounces = 3 }; 
 #pragma warning disable 618 // the old realtime method must stay off as long as the setting exists
         settings.realtimeGI = false;
 #pragma warning restore 618
         AssetDatabase.CreateAsset(settings, Made + "/Baking.lighting"); Lightmapping.lightingSettings = settings; bool was = c.night, wet = c.rain; c.baked = false;
-        foreach (bool night in new[] { false, true }) // two sets of probes: sunlight that bounces by day must not stay at night
+        foreach (bool night in times) // two sets of probes: sunlight that bounces by day must not stay at night
         {
-            string name = night ? "Night" : "Day"; set.TryAddScenario(name); ProbeReferenceVolume.instance.lightingScenario = name; if (ProbeReferenceVolume.instance.lightingScenario != name) throw new Exception("the light cannot be stored as " + name); c.Set(night, false); foreach (var s in c.shops) foreach (var l in s.lights) l.gameObject.SetActive(true); AssetDatabase.SaveAssets(); yield return null; double t = EditorApplication.timeSinceStartup;
+            string name = night ? "Night" : "Day"; set.TryAddScenario(name); ProbeReferenceVolume.instance.lightingScenario = name; if (ProbeReferenceVolume.instance.lightingScenario != name) throw new Exception("the light cannot be stored as " + name); c.Set(night, false); foreach (var s in c.shops) foreach (var l in s.lights) l.gameObject.SetActive(true); AssetDatabase.SaveAssets(); yield return null; double t = EditorApplication.timeSinceStartup; var start = DateTime.UtcNow; var said = new List<string>(); void Hear(string s, string _, LogType kind) { if (kind != LogType.Log && said.Count < 12) said.Add(s.Split('\n')[0]); } Application.logMessageReceived += Hear;
             if (Application.isBatchMode) { if (!Lightmapping.Bake()) throw new Exception("baking failed, see the Unity log"); }
             else { if (!Lightmapping.BakeAsync()) throw new Exception("baking did not start, see the Unity log"); while (Lightmapping.isRunning) { EditorUtility.DisplayProgressBar("Shibuya", "light: " + name, Lightmapping.buildProgress); yield return null; } EditorUtility.ClearProgressBar(); }
-            Log($"light {name}: {EditorApplication.timeSinceStartup - t:0} s");
+            Application.logMessageReceived -= Hear; Log($"light {name}: {EditorApplication.timeSinceStartup - t:0} s, {Stored(name, start)}{(said.Count > 0 ? "\n    Unity says: " + string.Join("\n    ", said) : "")}");
         }
         c.baked = true; c.Set(was, wet); EditorUtility.SetDirty(c); EditorSceneManager.MarkSceneDirty(scene); EditorSceneManager.SaveScene(scene);
+    }
+
+    /// <summary>Unity reports success even when no light was stored, so look into the file: 128 bricks of 64 probes, first red, green, blue and one more value, all with 16 bits</summary>
+    static string Stored(string name, DateTime since)
+    {
+        var file = $"{Made}/Probes-{name}.CellData.bytes"; if (!File.Exists(file)) return "NOTHING WAS STORED"; bool old = File.GetLastWriteTimeUtc(file) < since; var d = File.ReadAllBytes(file); var light = new List<float>(); long all = 0; const int half = 65536;
+        for (int c = 0; c + half * 2 <= d.Length; c += half * 2) for (int i = 0; i < half; i += 8 * 7) { float r = Mathf.HalfToFloat(BitConverter.ToUInt16(d, c + i / 8 * 8)), g = Mathf.HalfToFloat(BitConverter.ToUInt16(d, c + i / 8 * 8 + 2)); all++; if (r + g > 1e-4f) light.Add(g); } light.Sort();
+        return $"{(old ? "THE FILE IS OLD, nothing new was stored; " : "")}{light.Count * 100f / Mathf.Max(1, all):0} % of the probes have light{(light.Count > 0 ? $", middle {light[light.Count / 2]:0.00}, bright {light[light.Count * 95 / 100]:0.0}" : "")}";
     }
 
     // ---- pictures

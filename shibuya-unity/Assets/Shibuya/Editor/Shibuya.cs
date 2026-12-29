@@ -51,7 +51,7 @@ public static partial class Shibuya
         string a = w.Length > 1 ? w[1] : "";
         switch (w[0])
         {
-            case "setup": return Setup(); case "materials": return Materials(); case "people": return People(); case "cars": return Cars(); case "build": return Build(a == "" ? "heart" : a); case "light": return Light();
+            case "setup": return Setup(); case "materials": return Materials(); case "people": return People(); case "cars": return Cars(); case "build": return Build(a == "" ? "heart" : a); case "light": return Light(w.Contains("quick"), w.Contains("day") ? new[] { false } : w.Contains("night") ? new[] { true } : new[] { false, true });
             case "time": return Now(() => Time(a, w.Contains("rain"))); case "quality": return Now(() => Quality(a)); case "pictures": return Pictures(w.Skip(1).ToArray()); case "check": return Now(Check); case "baker": return Now(Baker); case "reflections": return Reflections(a == "" ? 9999 : int.Parse(a)); case "memory": return Now(Memory); case "try": return Now(() => { tries = w.Skip(1).ToArray(); }); case "without": return Now(() => { without = w.Skip(1).ToArray(); }); case "player": return Now(Player); case "wait": return Wait(double.Parse(a, System.Globalization.CultureInfo.InvariantCulture));
             default: throw new Exception($"no such step: {w[0]}. Steps: {Help}");
         }
