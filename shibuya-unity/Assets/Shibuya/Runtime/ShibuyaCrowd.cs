@@ -16,7 +16,7 @@ public class ShibuyaCrowd : MonoBehaviour
 
     void Start() { var c = Camera.main; if (c) Fill(c.transform.position, c.transform.forward); }
     void OnDisable() => Empty();
-    public void Empty() { walkers.Clear(); inside.Clear(); open.Clear(); OnRoad.Clear(); if (people) people.Close(); }
+    public void Empty() { walkers.Clear(); inside.Clear(); open.Clear(); OnRoad.Clear(); if (people) people.Close(); ShibuyaTouch.Feet(null); }
     /// <summary>people everywhere around this place at once</summary>
     public void Fill(Vector3 at, Vector3 ahead)
     {
@@ -93,7 +93,7 @@ public class ShibuyaCrowd : MonoBehaviour
         {
             if ((o.next -= dt) < 0) { o.next = 7 + R() * 14; if (o.post.role != "sit") people.Change(o.body, people.Pick(o.post.role == "staff" && R() < .5f ? "work" : "idle", o.body.female)); } people.Advance(o.body, dt, 0, .6f); people.Hold(o.body, o.habit, dt); Glance(o, dt); people.Place(o.body, o.post.at, o.yaw, 1, eye);
         }
-        if (!quick) people.Flush();
+        if (!quick) { people.Flush(); ShibuyaTouch.Feet(people.bodies); }
     }
     void Animate(One o, float dt, float v)
     {
@@ -114,7 +114,7 @@ public class ShibuyaCrowd : MonoBehaviour
     /// <summary>a row of people standing still, to look at them closely</summary>
     public void Row(int first, int n, Vector3 at, Vector3 right, float yaw, Vector3 eye)
     {
-        Empty(); people.Open(); for (int i = 0; i < n; i++) { int f = (first + i) % people.cast.faces.Length; var face = people.cast.faces[f]; var b = people.Enter(x => x == face); if (b == null) return; people.Begin(b, "idle", R()); people.Place(b, at + right * (i - (n - 1) / 2f), yaw, 1, eye); } people.Flush();
+        Empty(); people.Open(); for (int i = 0; i < n; i++) { int f = (first + i) % people.cast.faces.Length; var face = people.cast.faces[f]; var b = people.Enter(x => x == face); if (b == null) return; people.Begin(b, "idle", R()); people.Place(b, at + right * (i - (n - 1) / 2f), yaw, 1, eye); } people.Flush(); ShibuyaTouch.Feet(people.bodies);
     }
 
     void Shops(bool first)

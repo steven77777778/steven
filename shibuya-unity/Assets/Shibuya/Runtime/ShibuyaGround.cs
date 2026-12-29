@@ -28,6 +28,28 @@ public class ShibuyaGround
     }
 }
 
+/// <summary>Tells the ground who stands on it, so that it gets darker around feet and under cars: they are not in the baked light and would seem to float in the shade.</summary>
+public static class ShibuyaTouch
+{
+    static readonly int Count = Shader.PropertyToID("_ShibuyaTouch"), FeetId = Shader.PropertyToID("_ShibuyaFeet"), AtId = Shader.PropertyToID("_ShibuyaCarAt"), BoxId = Shader.PropertyToID("_ShibuyaCarBox");
+    static readonly Vector4[] feet = new Vector4[48], at = new Vector4[16], box = new Vector4[16]; static readonly float[] far = new float[48]; static int people, cars;
+    static int Place(float d, int n, int most) { int i = n; while (i > 0 && far[i - 1] > d) i--; if (i >= most) return -1; for (int k = Mathf.Min(n, most - 1); k > i; k--) far[k] = far[k - 1]; far[i] = d; return i; }
+    static void Room<T>(T[] list, int i, int n) { for (int k = Mathf.Min(n, list.Length - 1); k > i; k--) list[k] = list[k - 1]; }
+    public static void Feet(ShibuyaPeople.Body[] all)
+    {
+        people = 0; if (all != null) foreach (var b in all) { if (b == null || !b.used || !b.root || b.near > 42) continue; int i = Place(b.near, people, feet.Length); if (i < 0) continue; Room(feet, i, people); var p = b.root.position; feet[i] = new Vector4(p.x, p.y, p.z, Mathf.Clamp01(b.fade) * Mathf.InverseLerp(42, 30, b.near)); people = Mathf.Min(people + 1, feet.Length); }
+        Shader.SetGlobalVectorArray(FeetId, feet); Tell();
+    }
+    public static void Begin() => cars = 0;
+    public static void Car(Vector3 p, float yaw, float width, float length, float near)
+    {
+        if (near > 75) return; int i = Place(near, cars, at.Length); if (i < 0) return; Room(at, i, cars); Room(box, i, cars); at[i] = new Vector4(p.x, p.z, Mathf.Cos(yaw), Mathf.Sin(yaw)); box[i] = new Vector4(width / 2 - .06f, length / 2 - .12f, p.y, Mathf.InverseLerp(75, 55, near)); cars = Mathf.Min(cars + 1, at.Length);
+    }
+    public static void End() { Shader.SetGlobalVectorArray(AtId, at); Shader.SetGlobalVectorArray(BoxId, box); Tell(); }
+    public static void Clear() { Feet(null); Begin(); End(); }
+    static void Tell() => Shader.SetGlobalVector(Count, new Vector4(people, cars, 0, 0));
+}
+
 /// <summary>One clock for lamps, cars and walkers: 84 seconds, all walkers go at the same time.</summary>
 public static class ShibuyaSignals
 {

@@ -68,7 +68,10 @@ public class ShibuyaPeople : MonoBehaviour
         // black or nearly black hair for most, dyed brown for some
         float q = c.dark ? R() * .8f : R(), aim = q < .8f ? .016f + R() * .02f : q < .95f ? .045f + R() * .03f : .11f, grey = q < .8f ? .6f : .15f, l = c.hair1.x * .3f + c.hair1.y * .6f + c.hair1.z * .1f, dark = Mathf.Min(1, aim / Mathf.Max(l, 1e-3f));
         Vector4 Tone(Vector3 h) { float y = h.x * .3f + h.y * .6f + h.z * .1f; return Vector3.Lerp(h, new Vector3(1.08f, .98f, .92f) * y, grey) * dark; } head.SetVector(Hair0, Tone(c.hair0)); head.SetVector(Hair1, Tone(c.hair1)); hair.SetVector(Hair0, Tone(c.hair0)); hair.SetVector(Hair1, Tone(c.hair1));
-        float bright = .62f + R() * .12f, warm = (R() - .5f) * .05f; var skin = new Vector4(bright * (1 + warm), bright, bright * (1 - warm), 1); foreach (var m in b.paint) m.SetVector(Skin, skin);
+        // skin: what people in Japan have, a little different for everybody; photographs are corrected to it
+        float bright = .88f + R() * .24f, warm = (R() - .5f) * .06f; var aimAt = c.female ? new Vector3(.47f, .305f, .218f) : new Vector3(.44f, .268f, .18f);
+        Vector4 Like(Vector3 was) { float K(float to, float from) => from > .01f ? Mathf.Clamp(to * bright / from, .45f, 1.7f) : bright * .7f; return new Vector4(K(aimAt.x * (1 + warm), was.x), K(aimAt.y, was.y), K(aimAt.z * (1 - warm), was.z), 1); }
+        body.SetVector(Skin, Like(c.bodySkin)); head.SetVector(Skin, Like(c.headSkin)); hair.SetVector(Skin, Vector4.one);
     }
 
     public int Pick(string kind, bool female, int n = -1) { if (!clips.TryGetValue(kind + (female ? 1 : 0), out var l) && !clips.TryGetValue(kind + (female ? 0 : 1), out l)) return 0; return l[n >= 0 ? Mathf.Min(n, l.Count - 1) : random.Next(l.Count)]; }

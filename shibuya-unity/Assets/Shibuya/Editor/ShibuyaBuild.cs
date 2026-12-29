@@ -89,7 +89,7 @@ public static partial class Shibuya
         EditorUtility.ClearProgressBar(); foreach (var s in city.shops) s.stock.enabled = true; city.enabled = true; EditorSceneManager.SaveScene(scene, SceneFile); EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(SceneFile, true) }; Log($"built {size}: {data.city.Length} pieces of city, {data.shops.Length} shops, {city.shops.Sum(s => s.stock.Count)} articles ({filled} put into holes, {rows.Count} kinds of rows), {city.shops.Sum(s => s.lights.Length)} ceiling lights, {city.lamps.Length} street lamps");
     }
     // crossing, roads and the square in front of the station: middle x z, size x z. They are smaller than the ones of the narrow streets and win there
-    static readonly Vector4[] Open = { new Vector4(2, -5, 60, 46), new Vector4(-62, 4, 62, 27), new Vector4(17, 62, 36, 88), new Vector4(-14, -66, 52, 76), new Vector4(48, -26, 40, 62), new Vector4(62, 1, 58, 26) };
+    static readonly Vector4[] Open = { new Vector4(2, -5, 60, 46), new Vector4(-62, 4, 62, 27), new Vector4(17, 62, 36, 88), new Vector4(-14, -66, 52, 76), new Vector4(39.3f, -27.2f, 42, 62), new Vector4(62, 1, 58, 26) };
     static V3[] Points(float[] a) => Enumerable.Range(0, a.Length / 3).Select(i => ShibuyaData.V(a, i * 3)).ToArray();
     static IEnumerable<V3> Spread(V3[] points, float apart) { var taken = new List<V3>(); foreach (var p in points) if (taken.All(q => V3.Distance(p, q) > apart)) { taken.Add(p); yield return p; } }
 
@@ -125,7 +125,7 @@ public static partial class Shibuya
         var v = Part<VisualEnvironment>(p); Is(v.skyType, (int)SkyType.HDRI); Is(v.skyAmbientMode, SkyAmbientMode.Dynamic); p.Remove<PhysicallyBasedSky>(); var sky = Part<HDRISky>(p); Is(sky.hdriSky, AssetDatabase.LoadAssetAtPath<Cubemap>(Root + "/Sky/T_Sky_Day.hdr") ?? throw new Exception("the picture of the sky is missing: Sky/T_Sky_Day.hdr")); Is(sky.skyIntensityMode, SkyIntensityMode.Multiplier); Is(sky.multiplier, 22000 / 1.462f); /* lux of the sky without sun, divided by the lux of the picture */ Is(sky.rotation, 248); Is(Part<WhiteBalance>(p).temperature, 9); var f = Part<Fog>(p); Is(f.enabled, true); Is(f.meanFreePath, 3600); Is(f.baseHeight, 0); Is(f.maximumHeight, 120); Is(f.enableVolumetricFog, true); Is(f.albedo, new Color(.9f, .94f, 1)); Exposed(p, 6.5f, 15, 1.1f);
     }
     /// <summary>added while the visitor stands in a shop. The blue light of the sky that falls in through the glass is held back: a camera set for warm lamps would show the back of the room in deep blue</summary>
-    static void IndoorProfile(VolumeProfile p) { Is(Part<Exposure>(p).compensation, 1.35f); Is(Part<WhiteBalance>(p).temperature, 2); Is(Part<ColorAdjustments>(p).contrast, 16); Is(Part<ProbeVolumesOptions>(p).skyOcclusionIntensityMultiplier, .35f); }
+    static void IndoorProfile(VolumeProfile p) { Is(Part<Exposure>(p).compensation, 1.1f); Is(Part<WhiteBalance>(p).temperature, 2); Is(Part<ColorAdjustments>(p).contrast, 16); Is(Part<ProbeVolumesOptions>(p).skyOcclusionIntensityMultiplier, .35f); }
     /// <summary>writes only the settings of the picture again; scene, light and reflections stay</summary>
     static void Look()
     {
@@ -142,6 +142,7 @@ public static partial class Shibuya
     /// <summary>Light that bounces: probes every metre near walls, and how much sky each of them sees. Uses the graphics card.</summary>
     static IEnumerator Light(bool quick, bool[] times)
     {
+        ShibuyaTouch.Clear();
         var c = City(); var scene = c.gameObject.scene; var file = Made + "/Probes.asset"; var set = AssetDatabase.LoadAssetAtPath<ProbeVolumeBakingSet>(file);
         if (!set) { set = ScriptableObject.CreateInstance<ProbeVolumeBakingSet>(); typeof(ProbeVolumeBakingSet).GetMethod("SetDefaults", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public)?.Invoke(set, null); AssetDatabase.CreateAsset(set, file); }
         set.minDistanceBetweenProbes = quick ? 3 : 1; set.simplificationLevels = 3; set.skyOcclusion = true; set.skyOcclusionBakingSamples = quick ? 64 : 512; set.TryAddScene(AssetDatabase.AssetPathToGUID(scene.path)); EditorUtility.SetDirty(set); var first = NewCamera("Start"); first.gameObject.hideFlags = HideFlags.DontSave; var small = new RenderTexture(64, 64, 24); first.targetTexture = small; first.Render(); yield return null; first.targetTexture = null; UnityEngine.Object.DestroyImmediate(first.gameObject); UnityEngine.Object.DestroyImmediate(small); // the probe system starts with the first picture
@@ -202,6 +203,7 @@ public static partial class Shibuya
     /// <summary>Draws the surroundings of every shop and road once by day and once by night and keeps them, so that nothing has to be drawn while walking. Compares them with the baked light: both describe the same light and should agree.</summary>
     static IEnumerator Reflections(int most)
     {
+        ShibuyaTouch.Clear();
         var c = City(); bool was = c.night, rain = c.rain; var dir = Made + "/Reflections"; if (!AssetDatabase.IsValidFolder(dir)) AssetDatabase.CreateFolder(Made, "Reflections"); var cam = NewCamera("Shibuya reflections"); cam.gameObject.hideFlags = HideFlags.DontSave; cam.enabled = false; cam.allowDynamicResolution = false; cam.nearClipPlane = .05f; bool slow = ShaderUtil.allowAsyncCompilation; ShaderUtil.allowAsyncCompilation = false; var rt = new RenderTexture(64, 64, 24, RenderTextureFormat.ARGBHalf); cam.targetTexture = rt; var hd = cam.GetComponent<HDAdditionalCameraData>();
         var vol = new GameObject("Fixed exposure") { hideFlags = HideFlags.DontSave }.AddComponent<Volume>(); vol.isGlobal = true; vol.priority = 100; vol.weight = 0; vol.profile = ScriptableObject.CreateInstance<VolumeProfile>(); var e = vol.profile.Add<Exposure>(); Is(e.mode, ExposureMode.Fixed); Is(e.fixedExposure, 0); Is(e.compensation, 0); Is(vol.profile.Add<IndirectLightingController>().reflectionProbeIntensityMultiplier, 0); Is(vol.profile.Add<Fog>().enabled, false); Is(vol.profile.Add<ScreenSpaceAmbientOcclusion>().intensity, 0); Is(vol.profile.Add<ScreenSpaceReflection>().enabled, false); Is(vol.profile.Add<GlobalIllumination>().enable, false);
         var ball = GameObject.CreatePrimitive(PrimitiveType.Sphere); ball.hideFlags = HideFlags.DontSave; ball.layer = 28; ball.transform.localScale = V3.one * .2f; var white = new Material(UnityEngine.Shader.Find("HDRP/Lit")) { hideFlags = HideFlags.DontSave }; white.SetColor("_BaseColor", Color.white); white.SetFloat("_Smoothness", 0); ball.GetComponent<MeshRenderer>().sharedMaterial = white; ball.SetActive(false); var axes = new[] { V3.up, V3.down, V3.right, V3.left, V3.forward, V3.back };

@@ -59,6 +59,19 @@ void Street(float2 p, float kind, inout float3 color, inout float rough)
     float grit = saturate(1.5 - px * 160.0); if (grit > 0.0) { float s = Noise(p * 190.0); color *= 1.0 + (s - 0.5) * 0.9 * grit; rough = saturate(rough + (s - 0.5) * 0.2 * grit); }
 }
 
+// how much of the surroundings the ground still sees next to feet and beside or under cars; people and cars are not in the baked light
+float Touch(float3 p, out float under)
+{
+    under = 0.0; float open = 1.0; int n = min(48, int(_ShibuyaTouch.x)), m = min(16, int(_ShibuyaTouch.y));
+    [loop] for (int i = 0; i < n; i++) { float3 d = p - _ShibuyaFeet[i].xyz; float q = dot(d.xz, d.xz); if (q < 2.5 && abs(d.y) < 0.3) open *= 1.0 - _ShibuyaFeet[i].w * (0.5 * exp(-q * 15.0) + 0.32 * exp(-q * 2.6)); }
+    [loop] for (int k = 0; k < m; k++)
+    {
+        float2 d = p.xz - _ShibuyaCarAt[k].xy, e = _ShibuyaCarAt[k].zw; float2 q = abs(float2(d.x * e.x - d.y * e.y, d.x * e.y + d.y * e.x)) - _ShibuyaCarBox[k].xy; if (max(q.x, q.y) > 1.6 || abs(p.y - _ShibuyaCarBox[k].z) > 0.3) continue;
+        float far = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0), s = _ShibuyaCarBox[k].w; open *= 1.0 - s * (0.62 * smoothstep(0.22, -0.3, far) + 0.33 * smoothstep(1.5, 0.0, far)); under = max(under, s * smoothstep(0.05, -0.35, far));
+    }
+    return open;
+}
+
 void GetSurfaceAndBuiltinData(FragInputs input, float3 V, inout PositionInputs posInput, out SurfaceData surfaceData, out BuiltinData builtinData RAY_TRACING_OPTIONAL_PARAMETERS)
 {
 #if !defined(SHADER_STAGE_RAY_TRACING) && defined(LOD_FADE_CROSSFADE)
@@ -105,6 +118,9 @@ void GetSurfaceAndBuiltinData(FragInputs input, float3 V, inout PositionInputs p
     {
         float wet = _ShibuyaOutdoor.y * _ShibuyaWet, pool = smoothstep(0.52, 0.66, Noise(place.xz * 0.45) * 0.7 + Noise(place.xz * 2.3) * 0.3) * wet; color *= lerp(1.0, 0.55, wet); rough = lerp(lerp(rough, rough * 0.55, wet), 0.05, pool); n = lerp(n, float3(0.0, 0.0, 1.0), pool);
     }
+    #if SHADERPASS != SHADERPASS_LIGHT_TRANSPORT
+    if (_ShibuyaTouch.x + _ShibuyaTouch.y > 0.5 && N.y > 0.8) { float under, open = Touch(place, under); ao *= open; color *= 1.0 - 0.7 * under; }
+    #endif
 #endif
     n.z = max(n.z, 0.05); float3 world = SafeNormalize(n.x * T + n.y * B + n.z * input.tangentToWorld[2]);
 

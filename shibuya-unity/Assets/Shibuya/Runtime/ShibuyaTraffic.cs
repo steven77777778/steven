@@ -34,7 +34,8 @@ public class ShibuyaTraffic : MonoBehaviour
         folk.Advance(c.driver, dt, 0); var s = Seats[c.model.name]; folk.Place(c.driver, c.root.TransformPoint(new Vector3(s.x, s.y - .44f, s.z)), c.a, 1, eye);
     }
     void Drop(Car c) { if (Seated(c)) Folk.Leave(c.driver); Remove(c.paint); Remove(c.root.gameObject); cars.Remove(c); }
-    public void Empty() { while (cars.Count > 0) Drop(cars[cars.Count - 1]); foreach (var l in lamps) if (l) Remove(l.gameObject); lamps = new Light[0]; }
+    public void Empty() { while (cars.Count > 0) Drop(cars[cars.Count - 1]); foreach (var l in lamps) if (l) Remove(l.gameObject); lamps = new Light[0]; Touch(); }
+    void Touch() { ShibuyaTouch.Begin(); foreach (var c in cars) if (c.level < 3) ShibuyaTouch.Car(c.root.position, c.a, c.model.width, c.model.length, c.near); ShibuyaTouch.End(); }
     public void Fill(Vector3 eye)
     {
         Empty(); if (!fleet) return; share = 0; foreach (var r in fleet.routes) share += r.share; for (int i = 0; i < count; i++) Enter(true); lamps = new Light[beams];
@@ -47,7 +48,7 @@ public class ShibuyaTraffic : MonoBehaviour
     /// <summary>every model once, parked side by side at one level of detail, for pictures</summary>
     public void Row(int level, Vector3 at, Vector3 side, float yaw, Vector3 eye)
     {
-        Empty(); only = level; float along = 0; foreach (var m in fleet.models) { var p = Mix[m.name].paints; var c = Make(m, p[p.Length > 2 ? 2 : 0]); c.a = yaw; along += m.width / 2; var q = at + side * along; along += m.width / 2 + .7f; c.x = q.x; c.z = q.z; c.plate = 2; cars.Add(c); Show(c, eye); } only = -1;
+        Empty(); only = level; float along = 0; foreach (var m in fleet.models) { var p = Mix[m.name].paints; var c = Make(m, p[p.Length > 2 ? 2 : 0]); c.a = yaw; along += m.width / 2; var q = at + side * along; along += m.width / 2 + .7f; c.x = q.x; c.z = q.z; c.plate = 2; cars.Add(c); Show(c, eye); } only = -1; Touch();
     }
     int only = -1;
     void Update() { var c = Camera.main; if (c && cars.Count > 0 && Time.deltaTime > 0) { if (!crowd || !crowd.isActiveAndEnabled) ShibuyaSignals.Step(Time.deltaTime); Step(Mathf.Min(Time.deltaTime, .1f), c.transform.position); } }
@@ -96,7 +97,7 @@ public class ShibuyaTraffic : MonoBehaviour
             At(c.route, c.s + 7, out _, out _, out float next); float curve = Bend(next - c.a), most = Mathf.Min(c.top, Mathf.Abs(curve) > .12f ? 7.2f - Mathf.Min(3.6f, Mathf.Abs(curve) * 4) : 99); c.steer += (Mathf.Clamp(curve * .75f, -.55f, .55f) - c.steer) * Mathf.Min(1, dt * 4);
             float want = 2.1f + Mathf.Max(0, c.v * 1.05f + c.v * (c.v - ahead) / 4.6f), push = Mathf.Clamp(2.2f * (1 - Mathf.Pow(c.v / most, 4) - Mathf.Pow(want / Mathf.Max(.3f, gap), 2)), -7.5f, 2.2f); c.v = gap < .5f ? 0 : Mathf.Max(0, c.v + push * dt); c.s += c.v * dt; c.brake += ((push < -.7f || c.v < .15f ? 1 : 0) - c.brake) * Mathf.Min(1, dt * 12);
         }
-        for (int i = cars.Count - 1; i >= 0; i--) if (cars[i].s >= Length(cars[i].route) - 2) Drop(cars[i]); if (cars.Count < count && R() < dt * 1.6f) Enter(false); foreach (var c in cars) { At(c.route, c.s, out c.x, out c.z, out c.a); Show(c, eye); Drive(c, dt, eye); } Lamps();
+        for (int i = cars.Count - 1; i >= 0; i--) if (cars[i].s >= Length(cars[i].route) - 2) Drop(cars[i]); if (cars.Count < count && R() < dt * 1.6f) Enter(false); foreach (var c in cars) { At(c.route, c.s, out c.x, out c.z, out c.a); Show(c, eye); Drive(c, dt, eye); } Lamps(); Touch();
     }
     void Show(Car c, Vector3 eye)
     {

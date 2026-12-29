@@ -20,7 +20,7 @@ void GetSurfaceAndBuiltinData(FragInputs input, float3 V, inout PositionInputs p
 #else
     color = TAKE(_BaseColorMap).rgb; float3 m = TAKE(_MaskMap).rgb; n.xy = TAKE(_NormalMap).rg * 2.0 - 1.0; rough = m.r;
     #if defined(_KIND_BODY)
-    float l = dot(color, float3(0.2126, 0.7152, 0.0722)); color = lerp(color, _ShibuyaTop.rgb * l, _ShibuyaTop.w * m.g); color = lerp(color, _ShibuyaBottom.rgb * l, _ShibuyaBottom.w * m.b); float cloth = max(m.g, m.b); skin = (1.0 - cloth) * smoothstep(0.1, 0.25, color.r - color.b * 0.75);
+    float l = dot(color, float3(0.2126, 0.7152, 0.0722)); color = lerp(color, _ShibuyaTop.rgb * l, _ShibuyaTop.w * m.g); color = lerp(color, _ShibuyaBottom.rgb * l, _ShibuyaBottom.w * m.b); float cloth = max(m.g, m.b); skin = (1.0 - cloth) * smoothstep(0.1, 0.25, color.r - color.b * 0.75); color *= lerp(1.0, _ShibuyaSkin.rgb, skin);
     float close = (1.0 - smoothstep(1.2, 3.6, far)) * cloth; if (close > 0.01) // weave
     {
         float2 w = uv * 720.0, e = fwidth(w); float f = (1.0 - smoothstep(0.25, 0.6, max(e.x, e.y))) * close, a = (w.x + w.y) * PI, b = (w.x - w.y) * PI; color *= 1.0 + (sin(a) * 0.5 + sin(b) * 0.35) * 0.1 * f; n.xy += float2(cos(a), cos(b)) * 0.16 * f;
