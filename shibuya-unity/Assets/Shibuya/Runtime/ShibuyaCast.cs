@@ -8,5 +8,7 @@ public class ShibuyaCast : ScriptableObject
     [Serializable] public class Clip { public string kind, name; public int female, start, count, swing; public float fps, speed; }
     [Serializable] public class Info { public int rows; public string[] bones; public Clip[] clips; public Person[] chars; public float[] jointsF, jointsM; }
     [Serializable] public class Person { public string id; public int female, strands; public float top, bottom; public float[] hair; }
-    public Face[] faces; public Clip[] clips; public TextAsset motion, ground; public Material body, head, strands; public Vector3 headF, neckF, headM, neckM; public Mesh phone; public Material phoneLook; public Vector3[] joints;
+    public Face[] faces; public Clip[] clips; public TextAsset motion, ground; public Material body, head, strands; public Vector3 headF, neckF, headM, neckM; public Vector3[] joints;
+    /// <summary>what people carry: own = the coloured part of each thing, parts = dark, steel, light, gold, screen</summary>
+    public Thing[] things; public Material[] own, parts; public Material vinyl; [Serializable] public class Thing { public Mesh mesh; public int[] looks; }
 }

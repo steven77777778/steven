@@ -8,7 +8,7 @@ using UnityEngine.Rendering;
 using Random = System.Random;
 
 /// <summary>Bodies in motion. Every bone hangs directly on its person and is moved by the captured poses, blended on all processor cores.</summary>
-public class ShibuyaPeople : MonoBehaviour
+public partial class ShibuyaPeople : MonoBehaviour
 {
     public const int Bones = 52, LeftHand = 9, RightHand = 28, Moving = 29; /* layer of people and cars: not in the stored reflections */ public const int Nothing = 0, Umbrella = 1, Text = 2, Call = 3, Bag = 4;
     public ShibuyaCast cast; [Tooltip("people at the same time, staff of the shops included")] public int capacity = 236;
@@ -17,7 +17,7 @@ public class ShibuyaPeople : MonoBehaviour
     public class Body
     {
         public int slot, face, level = -1, now, holdClip = -1, holdKind, gait; public float scale = .92f, mix, hold, holdPhase, look, nod, seed, fade = -1, near; public bool used, female; public readonly int[] clip = new int[2]; public readonly float[] phase = new float[2];
-        public Transform root; public Transform[] bones; public SkinnedMeshRenderer skin; public Material[] paint; public GameObject phone;
+        public Transform root; public Transform[] bones; public SkinnedMeshRenderer skin; public Material[] paint; public int bag; public bool brolly, clear; public float shade; public readonly List<Item> items = new List<Item>();
     }
     public Body[] bodies = new Body[0]; NativeArray<Key> keys; NativeArray<Pose> poses; TransformAccessArray bones; readonly Dictionary<string, List<int>> clips = new Dictionary<string, List<int>>(); public Random random = new Random(7);
     static readonly int Top = Shader.PropertyToID("_ShibuyaTop"), Bottom = Shader.PropertyToID("_ShibuyaBottom"), Hair0 = Shader.PropertyToID("_ShibuyaHair0"), Hair1 = Shader.PropertyToID("_ShibuyaHair1"), Skin = Shader.PropertyToID("_ShibuyaSkin"), Colour = Shader.PropertyToID("_BaseColorMap"), Normal = Shader.PropertyToID("_NormalMap"), Mask = Shader.PropertyToID("_MaskMap");
@@ -28,12 +28,12 @@ public class ShibuyaPeople : MonoBehaviour
         if (Ready || !cast || !cast.motion) return; var raw = cast.motion.GetData<short>(); int n = raw.Length / 7; keys = new NativeArray<Key>(n, Allocator.Persistent, NativeArrayOptions.UninitializedMemory); const float u = 1 / 32767f;
         for (int i = 0, k = 0; i < n; i++, k += 7) { float x = raw[k] * u, y = raw[k + 1] * u, z = raw[k + 2] * u, w = raw[k + 3] * u, l = 1 / Mathf.Sqrt(x * x + y * y + z * z + w * w); keys[i] = new Key { q = new Quaternion(x * l, y * l, z * l, w * l), p = new Vector3(raw[k + 4], raw[k + 5], raw[k + 6]) * (3 * u) }; }
         clips.Clear(); for (int i = 0; i < cast.clips.Length; i++) { var name = cast.clips[i].kind + cast.clips[i].female; if (!clips.TryGetValue(name, out var l)) clips[name] = l = new List<int>(); l.Add(i); }
-        poses = new NativeArray<Pose>(capacity, Allocator.Persistent); bodies = new Body[capacity]; var all = new Transform[capacity * Bones]; for (int s = 0; s < capacity; s++) { bodies[s] = Make(s); bodies[s].bones.CopyTo(all, s * Bones); } bones = new TransformAccessArray(all);
+        poses = new NativeArray<Pose>(capacity, Allocator.Persistent); bodies = new Body[capacity]; var all = new Transform[capacity * Bones]; for (int s = 0; s < capacity; s++) { bodies[s] = Make(s); bodies[s].bones.CopyTo(all, s * Bones); } bones = new TransformAccessArray(all); Grips();
     }
     public void Close()
     {
         if (bones.isCreated) bones.Dispose(); if (keys.IsCreated) keys.Dispose(); if (poses.IsCreated) poses.Dispose();
-        foreach (var b in bodies) { if (b.paint != null) foreach (var m in b.paint) Remove(m); if (b.root) Remove(b.root.gameObject); } bodies = new Body[0];
+        foreach (var b in bodies) { if (b.paint != null) foreach (var m in b.paint) Remove(m); if (b.root) Remove(b.root.gameObject); } bodies = new Body[0]; Forget();
     }
     static void Remove(UnityEngine.Object o) { if (Application.isPlaying) Destroy(o); else DestroyImmediate(o); }
     void OnDisable() => Close();
@@ -55,9 +55,9 @@ public class ShibuyaPeople : MonoBehaviour
     {
         Body b = null; foreach (var x in bodies) if (!x.used) { b = x; break; } if (b == null) return null; b.used = true; b.seed = R(); b.fade = -1; b.level = -1; b.look = b.nod = b.hold = b.mix = 0; b.now = 0; b.holdKind = 0; b.holdClip = -1; int f = 0;
         for (int k = 0; k < 4000; k++) { f = random.Next(cast.faces.Length); var x = cast.faces[f]; if (who != null ? who(x) : !(x.uniform || x.suit && R() < .35f || x.rare && R() < .8f)) break; }
-        Dress(b, f); b.root.gameObject.SetActive(true); return b;
+        Dress(b, f); Pocket(b, cast.faces[f]); b.root.gameObject.SetActive(true); return b;
     }
-    public void Leave(Body b) { b.used = false; b.root.gameObject.SetActive(false); }
+    public void Leave(Body b) { b.used = false; Drop(b); b.root.gameObject.SetActive(false); }
     void Dress(Body b, int f)
     {
         var c = cast.faces[f]; b.face = f; b.female = c.female; b.scale = c.female ? .875f + R() * .075f : .905f + R() * .085f; b.root.localScale = Vector3.one * b.scale; if (b.paint == null) b.paint = new Material[3]; var bases = new[] { cast.body, cast.head, cast.strands };
@@ -114,7 +114,7 @@ public class ShibuyaPeople : MonoBehaviour
             }
             poses[s] = p;
         }
-        new Job { keys = keys, poses = poses, headF = cast.headF, neckF = cast.neckF, headM = cast.headM, neckM = cast.neckM }.Schedule(bones).Complete();
+        new Job { keys = keys, poses = poses, headF = cast.headF, neckF = cast.neckF, headM = cast.headM, neckM = cast.neckM }.Schedule(bones).Complete(); Carry();
     }
     [BurstCompile]
     struct Job : IJobParallelForTransform

@@ -18,7 +18,7 @@ public class ShibuyaCity : MonoBehaviour
     public void Set(bool atNight, bool inRain) { night = atNight; rain = inRain; Apply(); }
     public void Apply()
     {
-        Shader.SetGlobalFloat(Night, night ? 1 : 0); Shader.SetGlobalFloat(Wet, rain ? 1 : 0);
+        Shader.SetGlobalFloat(Night, night ? 1 : 0); Shader.SetGlobalFloat(Wet, rain ? 1 : 0); ShibuyaPeople.raining = rain;
         if (day) day.weight = night ? 0 : 1; if (dark) dark.weight = night ? 1 : 0;
         if (sun) { sun.transform.rotation = Quaternion.LookRotation(night ? new Vector3(-.35f, -.75f, -.55f) : sunlight); sun.lightUnit = LightUnit.Lux; sun.intensity = night ? .3f : rain ? 9000 : 95000; sun.useColorTemperature = true; sun.colorTemperature = night ? 8000 : 5700; sun.enabled = !night; /* the moon cannot be seen between these lights, but its shadows cost 4 ms */ }
         foreach (var l in lamps) if (l && l.gameObject.activeSelf != night) l.gameObject.SetActive(night); // drawn once when it is switched on
