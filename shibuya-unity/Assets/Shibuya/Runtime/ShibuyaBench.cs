@@ -37,7 +37,7 @@ public class ShibuyaBench : MonoBehaviour
         };
         foreach (bool night in new[] { false, true })
         {
-            city.Set(night, false); for (int i = 0; i < 200; i++) Put(30, 1); yield return Time_(5, 2); Time.timeScale = 0; /* everybody stands still, so that the numbers can be compared */ yield return Time_(1, 2); double all = ms[ms.Count / 2]; text += $"{(night ? "night" : "day")}: everything {all:0.0} ms on the graphics card, {cpu:0.0} ms on the processor\n";
+            city.Set(night, false); for (int i = 0; i < 200; i++) Put(30, 1); yield return Time_(5, 2); ScreenCapture.CaptureScreenshot(Path.ChangeExtension(file, night ? "night.png" : "day.png")); yield return null; yield return null; Time.timeScale = 0; /* everybody stands still, so that the numbers can be compared */ yield return Time_(1, 2); double all = ms[ms.Count / 2]; text += $"{(night ? "night" : "day")}: everything {all:0.0} ms on the graphics card, {cpu:0.0} ms on the processor\n";
             foreach (var (name, on, off) in less) { yield return Time_(.4f, .6f); all = ms[ms.Count / 2]; on(); yield return Time_(.5f, .8f); text += $"   without {name}: {ms[ms.Count / 2] - all:+0.0;-0.0} ms\n"; off?.Invoke(); foreach (var c in p.components) c.SetAllOverridesTo(false); yield return null; } Time.timeScale = 1;
         }
         File.WriteAllText(file, text); Application.Quit();

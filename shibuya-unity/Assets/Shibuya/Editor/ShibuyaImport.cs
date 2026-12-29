@@ -9,7 +9,7 @@ using UnityEngine;
 using UnityEngine.Rendering;
 
 /// <summary>Reads the .smesh files written by tools/unity/export.py. The slot names are kept as label "slot|slot|..." of the user data.</summary>
-[ScriptedImporter(3, "smesh")]
+[ScriptedImporter(4, "smesh")]
 public class ShibuyaMeshImporter : ScriptedImporter
 {
     [StructLayout(LayoutKind.Sequential, Pack = 1)] public struct Vertex { public Vector3 p, n; public ulong t; public Vector2 uv, side; public uint pal; } // the light baker refuses whole models when normals, UV0 or UV1 are not 32 bit
@@ -21,12 +21,12 @@ public class ShibuyaMeshImporter : ScriptedImporter
     };
     public override void OnImportAsset(AssetImportContext ctx)
     {
-        bool car = ctx.assetPath.StartsWith("Assets/Shibuya/Cars/"); var mesh = Read(File.ReadAllBytes(ctx.assetPath), out _, !car); mesh.name = Path.GetFileNameWithoutExtension(ctx.assetPath);
+        bool car = ctx.assetPath.StartsWith("Assets/Shibuya/Cars/"); var mesh = Read(File.ReadAllBytes(ctx.assetPath), out _, !car, Path.GetFileName(ctx.assetPath).StartsWith("SM_aboard")); mesh.name = Path.GetFileNameWithoutExtension(ctx.assetPath);
         if (!car && mesh.GetIndexCount(0) > 0 && mesh.vertexCount > 1500 && !mesh.name.EndsWith("_ground") && !mesh.name.EndsWith("_screen"))
             try { MeshLodUtility.GenerateMeshLods(mesh, 4); } catch (Exception e) { ctx.LogImportWarning("no simpler versions of this mesh: " + e.Message); }
         ctx.AddObjectToAsset("mesh", mesh); ctx.SetMainObject(mesh);
     }
-    public static Mesh Read(byte[] file, out string[] slots, bool baked = true)
+    public static Mesh Read(byte[] file, out string[] slots, bool baked = true, bool stand = false)
     {
         using var r = new BinaryReader(new MemoryStream(file)); if (Encoding.ASCII.GetString(r.ReadBytes(4)) != "SMSH" || r.ReadInt32() != 1) throw new InvalidDataException("not a .smesh file of version 1");
         int nv = r.ReadInt32(), ni = r.ReadInt32(); bool wide = r.ReadInt32() == 1; int ns = r.ReadInt32(); Vector3 V() => new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()); Vector3 lo = V(), hi = V(); var bounds = new Bounds(); bounds.SetMinMax(lo, hi);
@@ -34,10 +34,15 @@ public class ShibuyaMeshImporter : ScriptedImporter
         for (int i = 0; i < ns; i++) { int a = r.ReadInt32(), c = r.ReadInt32(); slots[i] = Encoding.UTF8.GetString(r.ReadBytes(r.ReadInt32())); parts[i] = new SubMeshDescriptor(a, c) { bounds = bounds, firstVertex = 0, vertexCount = nv }; }
         var stored = MemoryMarshal.Cast<byte, Stored>(r.ReadBytes(nv * 40)); var v = new List<Vertex>(nv + nv / 8); foreach (var s in stored) v.Add(new Vertex { p = s.p, n = new Vector3(Mathf.HalfToFloat((ushort)s.n), Mathf.HalfToFloat((ushort)(s.n >> 16)), Mathf.HalfToFloat((ushort)(s.n >> 32))), t = s.t, uv = s.uv, pal = s.pal });
         var ix = new int[ni]; if (wide) MemoryMarshal.Cast<byte, int>(r.ReadBytes(ni * 4)).CopyTo(ix); else { var small = MemoryMarshal.Cast<byte, ushort>(r.ReadBytes(ni * 2)); for (int i = 0; i < ni; i++) ix[i] = small[i]; }
-        if (baked) Sides(v, ix, bounds); nv = v.Count; wide |= nv > 65535; for (int i = 0; i < ns; i++) parts[i].vertexCount = nv; const MeshUpdateFlags quiet = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontNotifyMeshUsers;
+        if (stand) Stand(v); if (baked) Sides(v, ix, bounds); nv = v.Count; wide |= nv > 65535; for (int i = 0; i < ns; i++) parts[i].vertexCount = nv; const MeshUpdateFlags quiet = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontNotifyMeshUsers;
         var m = new Mesh(); m.SetVertexBufferParams(nv, Layout); m.SetVertexBufferData(v.ToArray(), 0, 0, nv, 0, quiet); m.SetIndexBufferParams(ni, wide ? IndexFormat.UInt32 : IndexFormat.UInt16);
         if (wide) m.SetIndexBufferData(ix, 0, 0, ni, quiet); else m.SetIndexBufferData(Array.ConvertAll(ix, i => (ushort)i), 0, 0, ni, quiet);
         m.SetSubMeshes(parts, quiet); m.bounds = bounds; return m;
+    }
+    /// <summary>The boards in front of the shops were modelled with the hinge at the bottom. The two panels are turned the other way round; pictures stay upright.</summary>
+    static void Stand(List<Vertex> v)
+    {
+        for (int i = 0; i < v.Count; i++) { var w = v[i]; if (Mathf.Abs(w.p.x) > .29f || w.p.y > 1.03f) continue; float s = Mathf.Sign(w.p.z); w.p.z -= s * .424f * (w.p.y - .56f); w.n = Quaternion.AngleAxis(-s * 24, Vector3.right) * w.n; v[i] = w; }
     }
     /// <summary>UV1 for the baker, which has to know what colour a surface throws back: the model seen from its six sides, side by side in a 3 x 2 grid. Points shared by two sides are doubled.</summary>
     static void Sides(List<Vertex> v, int[] ix, Bounds b)
