@@ -67,7 +67,7 @@ void Street(float2 p, float kind, inout float3 color, inout float rough)
     const float2 cell = float2(7.4, 4.6); float2 g = float2(p.x * 0.94 + p.y * 0.342, p.y * 0.94 - p.x * 0.342) / cell, id = floor(g), f = frac(g); float h = Hash(id), k = Hash(id + 7.31);
     float2 lo = 0.06 + 0.3 * float2(k, frac(h * 17.0)), hi = lo + 0.26 + 0.34 * float2(frac(h * 31.0), frac(k * 23.0)), e = min(f - lo, hi - f) * cell; float inside = min(e.x, e.y);
     if (h > 0.74) { float soft = 0.012 + px; color *= lerp(1.0, 0.62 + 0.24 * k, smoothstep(-soft, soft, inside)); rough = lerp(rough, 0.8, 0.5 * step(0.0, inside)); color = lerp(color, 0.016, (1.0 - smoothstep(0.018, 0.03 + px, abs(inside))) * 0.7 * saturate(1.5 - px * 12.0)); }
-    color = lerp(color, 0.018, crack * 0.75); rough = lerp(rough, 0.45, crack); color *= 1.0 - 0.4 * smoothstep(0.72, 0.9, Noise(p * 1.7 + 31.0)); // sealed cracks, oil
+    color = lerp(color, 0.018, crack * 0.75); rough = lerp(rough, 0.62, crack); color *= 1.0 - 0.4 * smoothstep(0.72, 0.9, Noise(p * 1.7 + 31.0)); // sealed cracks, oil
     float grit = saturate(1.5 - px * 160.0); if (grit > 0.0) { float s = Noise(p * 190.0); color *= 1.0 + (s - 0.5) * 0.9 * grit; rough = saturate(rough + (s - 0.5) * 0.2 * grit); }
 }
 
