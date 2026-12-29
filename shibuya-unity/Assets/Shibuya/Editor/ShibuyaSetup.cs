@@ -59,7 +59,7 @@ public static partial class Shibuya
         if (string.IsNullOrEmpty(name)) name = otherwise; foreach (var end in new[] { ".jpg", ".png" }) { var t = AssetDatabase.LoadAssetAtPath<Texture>($"{Root}/Textures/{name}{end}"); if (t) return t; } throw new Exception("texture missing: " + name);
     }
     // cd/m2 by day and by night for a texture value of 1; screens are turned up by day, as real ones are
-    static readonly Dictionary<string, Vector2> Glow = new Dictionary<string, Vector2> { ["night"] = new Vector2(60, 900), ["always"] = new Vector2(420, 420), ["signal"] = new Vector2(2600, 1500), ["sign"] = new Vector2(260, 170), ["screen"] = new Vector2(900, 130), ["window"] = new Vector2(90, 130), ["photo"] = new Vector2(90, 130) };
+    static readonly Dictionary<string, Vector2> Glow = new Dictionary<string, Vector2> { ["night"] = new Vector2(60, 900), ["always"] = new Vector2(420, 420), ["signal"] = new Vector2(2600, 1500), ["sign"] = new Vector2(260, 170), ["screen"] = new Vector2(900, 130), ["window"] = new Vector2(90, 70), ["photo"] = new Vector2(90, 80) };
     static string MaterialPath(string slot) => $"{Made}/Materials/{slot}.mat";
     static IEnumerator Materials()
     {

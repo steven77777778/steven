@@ -5,6 +5,7 @@
 #undef GetSurfaceAndBuiltinData
 
 #define TAKE(map) SAMPLE_TEXTURE2D(map, sampler_BaseColorMap, uv)
+#define TAKE_AT(map, at) SAMPLE_TEXTURE2D(map, sampler_BaseColorMap, at)
 float Hash(float2 p) { return frac(sin(dot(p, float2(12.9898, 78.233))) * 43758.5453); }
 float Noise(float2 p) { float2 i = floor(p), f = frac(p); f = f * f * (3.0 - 2.0 * f); return lerp(lerp(Hash(i), Hash(i + float2(1, 0)), f.x), lerp(Hash(i + float2(0, 1)), Hash(i + 1.0), f.x), f.y); }
 
@@ -14,7 +15,7 @@ void GetSurfaceAndBuiltinData(FragInputs input, float3 V, inout PositionInputs p
     float dither = InterleavedGradientNoise(float2(posInput.positionSS) + 5.588238 * float(_FrameCount & 63u), 0); if (_ShibuyaSkin.w < 0.995) clip(_ShibuyaSkin.w - dither);
 
 #if defined(_KIND_STRANDS)
-    float2 h = SAMPLE_TEXTURE2D_BIAS(_BaseColorMap, sampler_BaseColorMap, uv, -0.5).rg; float cut = (h.g - 0.45) / max(fwidth(h.g), 0.12) + 0.5; clip(cut - lerp(0.35, 0.75, dither)); color = lerp(_ShibuyaHair0.rgb, _ShibuyaHair1.rgb, h.r * 1.12); rough = 0.4 + 0.12 * h.r; ao = 0.6 + 0.4 * h.r;
+    float2 h = SAMPLE_TEXTURE2D_BIAS(_BaseColorMap, sampler_BaseColorMap, uv, -0.5).rg; float cut = (h.g - 0.45) / max(fwidth(h.g), 0.12) + 0.5; clip(cut - lerp(0.35, 0.75, dither)); color = lerp(_ShibuyaHair0.rgb, _ShibuyaHair1.rgb, h.r * 1.12); rough = 0.6 - 0.14 * h.r; ao = 0.45 + 0.55 * h.r;
 #else
     color = TAKE(_BaseColorMap).rgb; float3 m = TAKE(_MaskMap).rgb; n.xy = TAKE(_NormalMap).rg * 2.0 - 1.0; rough = m.r;
     #if defined(_KIND_BODY)
@@ -24,7 +25,13 @@ void GetSurfaceAndBuiltinData(FragInputs input, float3 V, inout PositionInputs p
         float2 w = uv * 720.0, e = fwidth(w); float f = (1.0 - smoothstep(0.25, 0.6, max(e.x, e.y))) * close, a = (w.x + w.y) * PI, b = (w.x - w.y) * PI; color *= 1.0 + (sin(a) * 0.5 + sin(b) * 0.35) * 0.1 * f; n.xy += float2(cos(a), cos(b)) * 0.16 * f;
     }
     #else
-    float strands = saturate(m.g * 1.6), dark = dot(color, float3(0.25, 0.65, 0.1)); skin = m.b * step(0.3, rough); color *= lerp(1.0, _ShibuyaSkin.rgb, m.b); float3 dye = lerp(_ShibuyaHair0.rgb, _ShibuyaHair1.rgb, saturate(dark * 3.2)); color = lerp(color, min(color, max(dye, color * 0.12)), strands * 0.92); n.xy *= 0.9; // hair, scalp and brows painted on the scan take the dye of the strands
+    float strands = saturate(m.g * 1.6), dark = dot(color, float3(0.25, 0.65, 0.1)); skin = m.b * step(0.3, rough); color *= lerp(1.0, _ShibuyaSkin.rgb, m.b); n.xy *= 0.9;
+    if (strands > 0.02) // hair, scalp and brows painted on the scan take the dye of the strands; every strand of the scan counts, measured against its surroundings
+    {
+        const float3 w = float3(0.25, 0.65, 0.1); const float e = 1.0 / 1536.0; float soft = dot(SAMPLE_TEXTURE2D_BIAS(_BaseColorMap, sampler_BaseColorMap, uv, 4.5).rgb, w) + 0.003, t = saturate(dark / soft * 0.42), full = smoothstep(0.55, 1.0, m.g);
+        float3 dye = lerp(_ShibuyaHair0.rgb * 0.7, _ShibuyaHair1.rgb, t * t * 1.5); color = lerp(color, lerp(min(color, max(dye, color * 0.12)), dye, full), strands * 0.94);
+        float2 rise = float2(dot(TAKE_AT(_BaseColorMap, uv + float2(e, 0.0)).rgb, w), dot(TAKE_AT(_BaseColorMap, uv + float2(0.0, e)).rgb, w)) - dark; n.xy -= clamp(rise / soft * 1.1, -0.8, 0.8) * full * (1.0 - smoothstep(4.0, 14.0, far)); rough = lerp(rough, 0.66 - 0.16 * t, strands); ao = lerp(1.0, 0.45 + 0.55 * t, full);
+    }
     #endif
     if (skin > 0.5 && far < 3.0) { float2 p = uv * 620.0; float f = (1.0 - smoothstep(0.8, 3.0, far)) * (1.0 - smoothstep(0.3, 0.9, max(fwidth(p).x, fwidth(p).y))), a = Noise(p); n.xy += (float2(Noise(p + float2(0.35, 0.0)), Noise(p + float2(0.0, 0.35))) - a) * 0.35 * f; rough = clamp(rough + (a - 0.5) * 0.16 * f, 0.2, 0.9); } // pores
     n.z = sqrt(max(0.05, 1.0 - dot(n.xy, n.xy)));

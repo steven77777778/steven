@@ -7,5 +7,5 @@ public class ShibuyaFleet : ScriptableObject
     [Serializable] public class Model { public string name; public float length, width, height, radius, inset, tyre; public int dual; public float[] axles; public string[] slots; public Mesh[] body, wheel; }
     [Serializable] public class Route { public float[] points; public float[] stops; public string groups; public float share; }
     [Serializable] public class Info { public Model[] cars; public Route[] routes; }
-    public Model[] models; public Route[] routes; public Material paint, glass, dark, front, red;
+    public Model[] models; public Route[] routes; public Material paint, glass, dark, front, red; public Texture2D beam;
 }

@@ -6,10 +6,10 @@ using UnityEngine;
 public class ShibuyaCrowd : MonoBehaviour
 {
     [Serializable] public class Post { public int shop; public string role; public Vector3 at; public float yaw; }
-    public ShibuyaCity city; public ShibuyaPeople people; [Range(0, 160)] public int count = 110; [Tooltip("metres around the visitor")] public float radius = 78; public Post[] posts = new Post[0];
+    public ShibuyaCity city; public ShibuyaPeople people; [Range(0, 200)] public int count = 160; [Tooltip("metres around the visitor")] public float radius = 62; public Post[] posts = new Post[0];
     enum State { Walk, Wait, Stand }
     class One { public ShibuyaPeople.Body body; public State state; public float x, z, y, yaw, vx, vz, pace, timer, fade, seed, lag, face; public int goal, gait, group = -1, habit; public Post post; public float next; }
-    readonly List<One> walkers = new List<One>(), inside = new List<One>(); readonly Dictionary<int, List<One>> squares = new Dictionary<int, List<One>>(); readonly HashSet<int> open = new HashSet<int>(); ShibuyaGround ground; float clock; Vector3 eye; Vector2 look;
+    readonly List<One> walkers = new List<One>(), inside = new List<One>(); readonly Dictionary<int, List<One>> squares = new Dictionary<int, List<One>>(); readonly HashSet<int> open = new HashSet<int>(); ShibuyaGround ground; bool quick; float clock; Vector3 eye; Vector2 look;
     static readonly HashSet<string> Clerks = new HashSet<string> { "f04", "m16", "m02", "f05", "m13" }, Never = new HashSet<string> { "f04", "f01", "f02", "m13", "m14" };
     public readonly List<Vector2> OnRoad = new List<Vector2>(); // walkers the cars have to wait for
     float R() => people.R();
@@ -21,17 +21,17 @@ public class ShibuyaCrowd : MonoBehaviour
     public void Fill(Vector3 at, Vector3 ahead)
     {
         Empty(); if (!people || !people.cast) return; people.Open(); ground ??= new ShibuyaGround(people.cast.ground.bytes); eye = at; look = new Vector2(ahead.x, ahead.z).normalized; ShibuyaSignals.Step(0);
-        for (int i = 0; i < count; i++) { var o = new One { body = people.Enter() }; if (o.body == null) break; if (!Appear(o, true)) { people.Leave(o.body); continue; } walkers.Add(o); } Gather(); Shops(true); Step(1 / 60f, at, ahead);
+        for (int i = 0; i < count; i++) { var o = new One { body = people.Enter() }; if (o.body == null) break; if (!Appear(o, true)) { people.Leave(o.body); continue; } walkers.Add(o); } Gather(); Shops(true); float now = ShibuyaSignals.time; ShibuyaSignals.time = Mathf.Repeat(now - 40, 84); quick = true; for (int i = 0; i < 400; i++) { ShibuyaSignals.Step(.1f); Step(.1f, at, ahead); } quick = false; ShibuyaSignals.time = now; ShibuyaSignals.Step(0); Step(1 / 60f, at, ahead);
     }
     void Update() { var c = Camera.main; if (c && people && people.Ready && Time.deltaTime > 0) { ShibuyaSignals.Step(Time.deltaTime); Step(Mathf.Min(Time.deltaTime, .1f), c.transform.position, c.transform.forward); } }
 
     /// <summary>puts somebody on his way: anywhere around at the start, later only where nobody looks</summary>
     bool Appear(One o, bool first)
     {
-        var g = ground; for (int tries = 0; tries < 60; tries++)
+        bool busy = eye.x * eye.x + eye.z * eye.z < 4900 && R() < .5f; /* the crossing draws people */ var g = ground; for (int tries = 0; tries < 60; tries++)
         {
-            float a = R() * 6.283f, d = first ? Mathf.Sqrt(R()) * radius : radius * (.55f + .42f * R()), x = eye.x + Mathf.Sin(a) * d, z = eye.z + Mathf.Cos(a) * d; int k = g.Raw(x, z); if (!ShibuyaGround.Pavement(k) || g.Room(x, z) < .45f || k == 1 && first && R() < .35f) continue;
-            if (!first && d < radius * .85f && Vector2.Dot(new Vector2(x - eye.x, z - eye.z).normalized, look) > .35f) continue; // in view: rather further away
+            float a = R() * 6.283f, d = first ? Mathf.Sqrt(R()) * radius : radius * (.55f + .42f * R()), x = eye.x + Mathf.Sin(a) * d, z = eye.z + Mathf.Cos(a) * d; if (tries < 25 && busy) { a = R() * 6.283f; d = 14 + R() * 26; float cx = 2 + Mathf.Sin(a) * d, cz = -2 + Mathf.Cos(a) * d; if (first || (cx - eye.x) * (cx - eye.x) + (cz - eye.z) * (cz - eye.z) > 900) { x = cx; z = cz; } } int k = g.Raw(x, z); if (!ShibuyaGround.Pavement(k) || g.Room(x, z) < .45f || k == 1 && first && R() < .35f) continue;
+            if (!first && !busy && d < radius * .85f && Vector2.Dot(new Vector2(x - eye.x, z - eye.z).normalized, look) > .35f) continue; // in view: rather further away
             int goal = R3(g.goals.Length); if (g.Way(goal, x, z, out _) is var left && (left > 1e8f || left < 12)) continue; bool free = true; foreach (var p in walkers) if (p != o && (p.x - x) * (p.x - x) + (p.z - z) * (p.z - z) < .8f) { free = false; break; } if (!free) continue;
             o.x = x; o.z = z; o.y = g.Height(x, z); o.goal = goal; o.vx = o.vz = 0; o.pace = 1.05f + R() * .55f; o.seed = R(); o.lag = 0; o.group = -1; o.state = State.Walk; o.fade = first ? 1 : 0; o.gait = people.Gait(o.body, o.pace); g.Way(goal, x, z, out var dir); o.yaw = Mathf.Atan2(dir.x, dir.y); o.habit = R() < .17f ? ShibuyaPeople.Text : R() < .06f && !o.body.female ? ShibuyaPeople.Call : 0;
             var b = o.body; b.clip[0] = b.clip[1] = o.gait; b.phase[0] = b.phase[1] = R() * people.cast.clips[o.gait].count; b.mix = b.now = 0; if (first) { b.holdKind = 0; o.vx = dir.x * o.pace; o.vz = dir.y * o.pace; }
@@ -93,7 +93,7 @@ public class ShibuyaCrowd : MonoBehaviour
         {
             if ((o.next -= dt) < 0) { o.next = 7 + R() * 14; if (o.post.role != "sit") people.Change(o.body, people.Pick(o.post.role == "staff" && R() < .5f ? "work" : "idle", o.body.female)); } people.Advance(o.body, dt, 0, .6f); people.Hold(o.body, o.habit, dt); Glance(o, dt); people.Place(o.body, o.post.at, o.yaw, 1, eye);
         }
-        people.Flush();
+        if (!quick) people.Flush();
     }
     void Animate(One o, float dt, float v)
     {

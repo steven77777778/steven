@@ -10,8 +10,8 @@ using Random = System.Random;
 /// <summary>Bodies in motion. Every bone hangs directly on its person and is moved by the captured poses, blended on all processor cores.</summary>
 public class ShibuyaPeople : MonoBehaviour
 {
-    public const int Bones = 52, LeftHand = 9, RightHand = 28; public const int Nothing = 0, Umbrella = 1, Text = 2, Call = 3, Bag = 4;
-    public ShibuyaCast cast; [Tooltip("people at the same time, staff of the shops included")] public int capacity = 176;
+    public const int Bones = 52, LeftHand = 9, RightHand = 28, Moving = 29; /* layer of people and cars: not in the stored reflections */ public const int Nothing = 0, Umbrella = 1, Text = 2, Call = 3, Bag = 4;
+    public ShibuyaCast cast; [Tooltip("people at the same time, staff of the shops included")] public int capacity = 236;
     public struct Key { public Quaternion q; public Vector3 p; }
     public struct Pose { public int on, a0, a1, b0, b1, o0, o1, mask, female; public float a, b, o, mix, hold, look, nod; }
     public class Body
@@ -40,7 +40,7 @@ public class ShibuyaPeople : MonoBehaviour
 
     Body Make(int slot)
     {
-        var b = new Body { slot = slot, seed = R() }; var g = new GameObject("Person " + slot) { hideFlags = HideFlags.DontSave }; b.root = g.transform; b.root.SetParent(transform, false); b.bones = new Transform[Bones];
+        var b = new Body { slot = slot, seed = R() }; var g = new GameObject("Person " + slot) { hideFlags = HideFlags.DontSave, layer = Moving }; b.root = g.transform; b.root.SetParent(transform, false); b.bones = new Transform[Bones];
         for (int i = 0; i < Bones; i++) { var t = new GameObject(i.ToString()) { hideFlags = HideFlags.DontSave }.transform; t.SetParent(b.root, false); b.bones[i] = t; }
         b.skin = g.AddComponent<SkinnedMeshRenderer>(); b.skin.rootBone = b.root; b.skin.bones = b.bones; b.skin.quality = SkinQuality.Bone4; b.skin.updateWhenOffscreen = false; b.skin.skinnedMotionVectors = true; b.skin.motionVectorGenerationMode = MotionVectorGenerationMode.Object; b.skin.localBounds = new Bounds(new Vector3(0, .95f, 0), new Vector3(1.7f, 2.2f, 1.7f)); b.skin.lightProbeUsage = LightProbeUsage.BlendProbes; g.SetActive(false); return b;
     }
