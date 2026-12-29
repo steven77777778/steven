@@ -20,19 +20,21 @@ public class ShibuyaStock : MonoBehaviour
         if (on == Open) return;
         if (!on) { if (work != null) StopCoroutine(work); work = null; if (Application.isPlaying && isActiveAndEnabled) StartCoroutine(Clear(box)); else if (Application.isPlaying) Destroy(box.gameObject); else DestroyImmediate(box.gameObject); box = null; return; }
         box = new GameObject("Articles") { hideFlags = HideFlags.DontSave | HideFlags.NotEditable | HideFlags.HideInHierarchy }.transform; box.SetParent(transform, false);
-        if (Application.isPlaying) work = StartCoroutine(Fill(60)); else for (var i = Fill(int.MaxValue); i.MoveNext();) { }
+        if (Application.isPlaying) work = StartCoroutine(Fill(false)); else for (var i = Fill(true); i.MoveNext();) { }
     }
-    static IEnumerator Clear(Transform old) { while (old && old.childCount > 0) { for (int i = old.childCount - 1, n = 0; i >= 0 && n < 80; i--, n++) Destroy(old.GetChild(i).gameObject); yield return null; } if (old) Destroy(old.gameObject); }
-    IEnumerator Fill(int perFrame)
+    static IEnumerator Clear(Transform old) { while (old && old.childCount > 0) { for (int i = old.childCount - 1, n = 0; i >= 0 && n < 80 && Time_(1.2f); i--, n++) Destroy(old.GetChild(i).gameObject); yield return null; } if (old) Destroy(old.gameObject); }
+    // all shops together may use this much of a frame, otherwise walking stutters where several shops open at once
+    static readonly System.Diagnostics.Stopwatch clock = new System.Diagnostics.Stopwatch(); static int frame = -1;
+    static bool Time_(float milliseconds) { if (frame != Time.frameCount) { frame = Time.frameCount; clock.Restart(); } return clock.Elapsed.TotalMilliseconds < milliseconds; }
+    IEnumerator Fill(bool atOnce)
     {
-        int n = 0;
         foreach (var l in lots)
             for (int i = 0; i < l.article.Length; i++)
             {
                 var g = new GameObject(l.mesh.name) { hideFlags = box.gameObject.hideFlags, layer = gameObject.layer }; g.transform.SetParent(box, false); Place(g.transform, l.trs, i);
                 g.AddComponent<MeshFilter>().sharedMesh = l.mesh; var r = g.AddComponent<MeshRenderer>(); r.sharedMaterials = l.materials; r.lightProbeUsage = LightProbeUsage.BlendProbes; r.staticShadowCaster = true; r.shadowCastingMode = l.shadow ? ShadowCastingMode.On : ShadowCastingMode.Off; r.motionVectorGenerationMode = MotionVectorGenerationMode.Camera; r.SetShaderUserValue((uint)l.article[i]);
                 if (l.solid) { var c = g.AddComponent<BoxCollider>(); c.center = l.mesh.bounds.center; c.size = l.mesh.bounds.size; }
-                if (++n % perFrame == 0) yield return null;
+                while (!atOnce && !Time_(1.2f)) yield return null;
             }
         work = null;
     }
