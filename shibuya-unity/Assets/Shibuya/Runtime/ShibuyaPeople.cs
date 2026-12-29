@@ -69,7 +69,7 @@ public partial class ShibuyaPeople : MonoBehaviour
         float q = c.dark ? R() * .8f : R(), aim = q < .8f ? .016f + R() * .02f : q < .95f ? .045f + R() * .03f : .11f, grey = q < .8f ? .6f : .15f, l = c.hair1.x * .3f + c.hair1.y * .6f + c.hair1.z * .1f, dark = Mathf.Min(1, aim / Mathf.Max(l, 1e-3f));
         Vector4 Tone(Vector3 h) { float y = h.x * .3f + h.y * .6f + h.z * .1f; return Vector3.Lerp(h, new Vector3(1.08f, .98f, .92f) * y, grey) * dark; } head.SetVector(Hair0, Tone(c.hair0)); head.SetVector(Hair1, Tone(c.hair1)); hair.SetVector(Hair0, Tone(c.hair0)); hair.SetVector(Hair1, Tone(c.hair1));
         // skin: what people in Japan have, a little different for everybody; photographs are corrected to it
-        float bright = .88f + R() * .24f, warm = (R() - .5f) * .06f; var aimAt = c.female ? new Vector3(.47f, .305f, .218f) : new Vector3(.44f, .268f, .18f);
+        float bright = .88f + R() * .24f, warm = (R() - .5f) * .06f; var aimAt = c.female ? new Vector3(.445f, .287f, .205f) : new Vector3(.415f, .252f, .17f);
         Vector4 Like(Vector3 was) { float K(float to, float from) => from > .01f ? Mathf.Clamp(to * bright / from, .45f, 1.7f) : bright * .7f; return new Vector4(K(aimAt.x * (1 + warm), was.x), K(aimAt.y, was.y), K(aimAt.z * (1 - warm), was.z), 1); }
         body.SetVector(Skin, Like(c.bodySkin)); head.SetVector(Skin, Like(c.headSkin)); hair.SetVector(Skin, Vector4.one);
     }

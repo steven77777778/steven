@@ -16,6 +16,18 @@ float2 Flip(float2 uv) { return float2(uv.x, 1.0 - uv.y); }
 #define TAKE_POINT(map, uv) SAMPLE_TEXTURE2D_LOD(map, s_point_clamp_sampler, Flip(uv), 0)
 
 float Hash(float2 p) { return frac(sin(dot(p, float2(12.9898, 78.233))) * 43758.5453); }
+// rings of falling drops on still water, as a slope: every cell of 22 cm is hit again and again, each time in another place
+float2 Ripples(float2 p)
+{
+    float2 slope = 0.0; for (int k = 0; k < 2; k++)
+    {
+        float2 q = p * 4.5 + k * 7.37, i = floor(q); for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++)
+        {
+            float2 c = i + float2(x, y); float t = _Time.y * 1.15 + Hash(c + k * 3.1), turn = floor(t), age = t - turn; float2 d = q - c - float2(Hash(c + turn * 1.7), Hash(c + turn * 2.3 + 5.0)); float r = length(d) + 1e-4, off = (r - age * 0.95) * 26.0; slope += d / r * sin(off) * exp(-off * off * 0.09) * (1.0 - age) * (1.0 - age);
+        }
+    }
+    return slope * 0.10;
+}
 float Noise(float2 p) { float2 i = floor(p), f = frac(p); f = f * f * (3.0 - 2.0 * f); return lerp(lerp(Hash(i), Hash(i + float2(1, 0)), f.x), lerp(Hash(i + float2(0, 1)), Hash(i + 1.0), f.x), f.y); }
 // number of the article: column of the dye strip in the mesh plus the value of the copy (Renderer.SetShaderUserValue)
 float ArticleNumber(float2 pal, float copy) { return fmod(floor(pal.x * 256.0) + copy, 256.0); }
@@ -116,7 +128,7 @@ void GetSurfaceAndBuiltinData(FragInputs input, float3 V, inout PositionInputs p
     if (_ShibuyaOutdoor.w > 0.5) Street(place.xz, _ShibuyaOutdoor.w, color, rough);
     if (_ShibuyaOutdoor.y * _ShibuyaWet > 0.0 && N.y > 0.8) // rain on the ground: darker, smoother, puddles in the low spots
     {
-        float wet = _ShibuyaOutdoor.y * _ShibuyaWet, pool = smoothstep(0.52, 0.66, Noise(place.xz * 0.45) * 0.7 + Noise(place.xz * 2.3) * 0.3) * wet; color *= lerp(1.0, 0.55, wet); rough = lerp(lerp(rough, rough * 0.55, wet), 0.05, pool); n = lerp(n, float3(0.0, 0.0, 1.0), pool);
+        float wet = _ShibuyaOutdoor.y * _ShibuyaWet, deep = Noise(place.xz * 0.45) * 0.7 + Noise(place.xz * 2.3) * 0.3, pool = smoothstep(0.585, 0.605, deep) * wet; color *= lerp(1.0, 0.55, wet); rough = lerp(lerp(rough, rough * 0.55, wet), 0.05, pool); n = lerp(n, float3(Ripples(place.xz) * smoothstep(0.59, 0.64, deep) * (1.0 - smoothstep(6.0, 22.0, length(input.positionRWS))), 1.0), pool);
     }
     #if SHADERPASS != SHADERPASS_LIGHT_TRANSPORT
     if (_ShibuyaTouch.x + _ShibuyaTouch.y > 0.5 && N.y > 0.8) { float under, open = Touch(place, under); ao *= open; color *= 1.0 - 0.7 * under; }

@@ -8,7 +8,7 @@ public partial class ShibuyaPeople
     public const int Brolly = 0, Phone = 1, Pack = 2, Handbag = 3, Tote = 4, Paper = 5, Case = 6;
     /// <summary>it rains: set by the city</summary>
     public static bool raining;
-    public class Item { public int kind; public Transform at; public MeshRenderer look; public bool on; }
+    public class Item { public int kind; public Transform at; public MeshFilter shape; public MeshRenderer look; public bool on; }
     struct Grip { public Vector3 at; public Quaternion turn; }
     readonly Grip[] grips = new Grip[16]; readonly Dictionary<(int, Color), Material[]> looks = new Dictionary<(int, Color), Material[]>();
     // colours as in the streets: much black and navy, canvas white, some brown and red
@@ -47,7 +47,7 @@ public partial class ShibuyaPeople
     Item Give(Body b, int kind)
     {
         foreach (var x in b.items) if (x.kind == kind) return x; if (cast.things == null || kind >= cast.things.Length || !cast.things[kind].mesh) return null;
-        var g = new GameObject("Thing " + kind) { hideFlags = HideFlags.DontSave, layer = Moving }; g.SetActive(false); g.AddComponent<MeshFilter>().sharedMesh = cast.things[kind].mesh; var r = g.AddComponent<MeshRenderer>(); r.motionVectorGenerationMode = MotionVectorGenerationMode.Object; r.shadowCastingMode = kind == Phone ? ShadowCastingMode.Off : ShadowCastingMode.On; var i = new Item { kind = kind, at = g.transform, look = r }; b.items.Add(i); return i;
+        var g = new GameObject("Thing " + kind) { hideFlags = HideFlags.DontSave, layer = Moving }; g.SetActive(false); var s = g.AddComponent<MeshFilter>(); s.sharedMesh = cast.things[kind].mesh; var r = g.AddComponent<MeshRenderer>(); r.motionVectorGenerationMode = MotionVectorGenerationMode.Object; r.shadowCastingMode = kind == Phone ? ShadowCastingMode.Off : ShadowCastingMode.On; var i = new Item { kind = kind, at = g.transform, shape = s, look = r }; b.items.Add(i); return i;
     }
     Material[] Looks(int kind, float pick, bool clear)
     {
@@ -57,7 +57,7 @@ public partial class ShibuyaPeople
     void Show(Body b, int kind, bool on)
     {
         Item i = null; foreach (var x in b.items) if (x.kind == kind) { i = x; break; } if (i == null && (!on || (i = Give(b, kind)) == null) || i.on == on) { if (i != null && on && kind == Phone) Fix(b, i); /* from reading to calling */ return; } i.on = on;
-        if (on) { i.look.sharedMaterials = Looks(kind, Mathf.Repeat(b.shade * (3 + kind * 2), 1), b.clear); if (Hangs(kind)) i.at.SetParent(b.root, false); else Fix(b, i); } i.at.gameObject.SetActive(on);
+        if (on) { if (kind == Pack) i.shape.sharedMesh = cast.faces[b.face].pack; /* the straps follow this body */ i.look.sharedMaterials = Looks(kind, Mathf.Repeat(b.shade * (3 + kind * 2), 1), b.clear); if (Hangs(kind)) i.at.SetParent(b.root, false); else Fix(b, i); } i.at.gameObject.SetActive(on);
     }
     void Fix(Body b, Item i) { var bone = b.bones[HandOf(i.kind)]; var g = grips[(i.kind == Phone && b.holdKind == Call ? 7 : i.kind) * 2 + (b.female ? 1 : 0)]; if (i.at.parent != bone) i.at.SetParent(bone, false); i.at.SetLocalPositionAndRotation(g.at, g.turn); }
     /// <summary>after the poses: shows what is near enough and lets bags hang from the hands</summary>

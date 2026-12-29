@@ -109,6 +109,6 @@ public class ShibuyaTraffic : MonoBehaviour
     /// <summary>light of the headlamps on the road, for the nearest cars</summary>
     void Lamps()
     {
-        bool dark = city && city.night; if (lamps.Length == 0) return; if (dark) cars.Sort((a, b) => a.near.CompareTo(b.near)); for (int i = 0; i < lamps.Length; i++) { bool on = dark && i < cars.Count && cars[i].near < 90; if (lamps[i].gameObject.activeSelf != on) lamps[i].gameObject.SetActive(on); if (on) { var c = cars[i]; lamps[i].transform.SetPositionAndRotation(c.root.position + c.root.forward * (c.model.length / 2 + .05f) + Vector3.up * .68f, c.root.rotation * Quaternion.Euler(.8f, 0, 0)); } }
+        bool dark = city && (city.night || city.rain); if (lamps.Length == 0) return; if (dark) cars.Sort((a, b) => a.near.CompareTo(b.near)); for (int i = 0; i < lamps.Length; i++) { bool on = dark && i < cars.Count && cars[i].near < 90; if (lamps[i].gameObject.activeSelf != on) lamps[i].gameObject.SetActive(on); if (on) { var c = cars[i]; lamps[i].transform.SetPositionAndRotation(c.root.position + c.root.forward * (c.model.length / 2 + .05f) + Vector3.up * .68f, c.root.rotation * Quaternion.Euler(.8f, 0, 0)); } }
     }
 }

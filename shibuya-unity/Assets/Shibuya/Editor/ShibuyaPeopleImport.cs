@@ -68,6 +68,16 @@ public static partial class Shibuya
                 var m = new Mesh { vertices = p, normals = nn, uv = uv, subMeshCount = ns }; for (int i = 0; i < ns; i++) { var ix = new int[many[i]]; for (int j = 0; j < ix.Length; j++) ix[j] = r.ReadInt32(); m.SetTriangles(ix, i); } m.RecalculateBounds(); m.RecalculateTangents(); m.UploadMeshData(false); things.Add(new ShibuyaCast.Thing { mesh = Keep(m, names[k]), looks = look });
             }
         }
+        using (var r = new BinaryReader(File.OpenRead(Root + "/Carry/straps.bytes"))) // tools/unity/straps.py: the rucksack once for every person, with straps that lie on this body
+        {
+            if (new string(r.ReadChars(4)) != "STRP") throw new Exception("straps.bytes is damaged"); var bag = things[ShibuyaPeople.Pack].mesh; for (int n = r.ReadInt32(); n > 0; n--)
+            {
+                var id = new string(r.ReadChars(4)).Trim(); float back = r.ReadSingle(); int nv = r.ReadInt32(), ni = r.ReadInt32(), was = bag.vertexCount; var p = bag.vertices.Select(v => v + new Vector3(0, 0, back)).ToList(); var nn = bag.normals.ToList(); var uv = bag.uv.ToList();
+                for (int i = 0; i < nv; i++) { p.Add(new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle())); nn.Add(new Vector3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle())); uv.Add(new Vector2(r.ReadSingle(), r.ReadSingle())); } var more = new int[ni]; for (int i = 0; i < ni; i++) more[i] = r.ReadInt32() + was;
+                var m = new Mesh { vertices = p.ToArray(), normals = nn.ToArray(), uv = uv.ToArray(), subMeshCount = bag.subMeshCount }; for (int s = 0; s < bag.subMeshCount; s++) m.SetTriangles(s == 0 ? bag.GetTriangles(0).Concat(more).ToArray() : bag.GetTriangles(s), s); m.RecalculateBounds(); m.RecalculateTangents(); m.UploadMeshData(false); Keep(m, "Rucksack " + id); foreach (var f in cast.faces) if (f.id == id) f.pack = m;
+            }
+            foreach (var f in cast.faces) if (!f.pack) throw new Exception("no rucksack for " + f.id);
+        }
         // small repeating pictures: threads of cloth and the grain of leather as slopes, a chat for the phones
         Texture2D Slopes(string name, Func<float, float, float> height, float steep) { const int s = 256; var t = new Texture2D(s, s, TextureFormat.RGBA32, true, true) { wrapMode = TextureWrapMode.Repeat, anisoLevel = 8 }; var c = new Color[s * s]; for (int y = 0; y < s; y++) for (int x = 0; x < s; x++) { float H(int i, int j) => height((x + i + s) % s / (float)s, (y + j + s) % s / (float)s); var v = new Vector3((H(-1, 0) - H(1, 0)) * steep, (H(0, -1) - H(0, 1)) * steep, 1).normalized; c[y * s + x] = new Color(v.x * .5f + .5f, v.y * .5f + .5f, v.z * .5f + .5f, 1); } t.SetPixels(c); t.Apply(true); return Keep(t, name); }
         float Waves(float u, float v) { float a = 0; for (int i = 1; i < 9; i++) a += Mathf.Sin(6.2832f * (u * (i * 7 % 13 + 9) + Mathf.Sin(6.2832f * (v * (i % 3 + 1) + i * .31f)) * .35f)) * Mathf.Sin(6.2832f * (v * (i * 5 % 11 + 9) + Mathf.Sin(6.2832f * (u * (i % 4 + 1) + i * .17f)) * .35f)); return Mathf.Abs(a) * .3f; }

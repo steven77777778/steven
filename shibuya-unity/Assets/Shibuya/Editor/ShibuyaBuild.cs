@@ -81,7 +81,7 @@ public static partial class Shibuya
         var fleet = AssetDatabase.LoadAssetAtPath<ShibuyaFleet>(FleetFile); if (fleet) { var t = new GameObject("Traffic").AddComponent<ShibuyaTraffic>(); t.fleet = fleet; t.city = city; city.traffic = t; t.crowd = UnityEngine.Object.FindAnyObjectByType<ShibuyaCrowd>(); }
 
         Volume Vol(string name, float priority, Action<VolumeProfile> fill) { var v = new GameObject(name).AddComponent<Volume>(); v.transform.SetParent(root); v.isGlobal = true; v.priority = priority; var file = $"{Made}/{name}.asset"; var p = AssetDatabase.LoadAssetAtPath<VolumeProfile>(file); if (!p) { p = ScriptableObject.CreateInstance<VolumeProfile>(); AssetDatabase.CreateAsset(p, file); } fill(p); v.sharedProfile = p; return v; }
-        Vol("Look", 0, p => LookProfile(p, false)); city.day = Vol("Day", 1, DayProfile); city.dark = Vol("Night", 2, NightProfile); city.indoors = Vol("Indoors", 3, IndoorProfile); city.indoors.weight = 0;
+        Vol("Look", 0, p => LookProfile(p, false)); city.day = Vol("Day", 1, DayProfile); city.dark = Vol("Night", 2, NightProfile); city.indoors = Vol("Indoors", 3, IndoorProfile); city.indoors.weight = 0; Shower(city);
 
         var body = new GameObject("Visitor"); body.transform.position = ShibuyaData.V(data.start); var facing = ShibuyaData.V(data.facing); facing.y = 0; body.transform.rotation = Quaternion.LookRotation(facing); var cc = body.AddComponent<CharacterController>(); cc.height = 1.72f; cc.radius = .24f; cc.center = new V3(0, .88f, 0); cc.stepOffset = .3f; var w = body.AddComponent<ShibuyaWalker>(); w.city = city; var cam = NewCamera("Eyes"); cam.tag = "MainCamera"; cam.transform.SetParent(body.transform, false); cam.transform.localPosition = new V3(0, 1.62f, 0); cam.gameObject.AddComponent<AudioListener>(); w.eyes = cam; var b = body.AddComponent<ShibuyaBench>(); b.city = city; b.walker = w;
 
@@ -129,7 +129,18 @@ public static partial class Shibuya
     /// <summary>writes only the settings of the picture again; scene, light and reflections stay</summary>
     static void Look()
     {
-        void Write(string name, Action<VolumeProfile> fill) => fill(AssetDatabase.LoadAssetAtPath<VolumeProfile>($"{Made}/{name}.asset") ?? throw new Exception("run build first")); Write("Look", p => LookProfile(p, false)); Write("Day", DayProfile); Write("Night", NightProfile); Write("Indoors", IndoorProfile); AssetDatabase.SaveAssets();
+        void Write(string name, Action<VolumeProfile> fill) => fill(AssetDatabase.LoadAssetAtPath<VolumeProfile>($"{Made}/{name}.asset") ?? throw new Exception("run build first")); Write("Look", p => LookProfile(p, false)); Write("Day", DayProfile); Write("Night", NightProfile); Write("Indoors", IndoorProfile); var c = City(); Shower(c); c.Apply(); EditorUtility.SetDirty(c); EditorSceneManager.MarkSceneDirty(c.gameObject.scene); EditorSceneManager.SaveScene(c.gameObject.scene); AssetDatabase.SaveAssets();
+    }
+    /// <summary>rain by day: closed clouds instead of the sun, haze, and drops. "look" adds it to a scene that was built before</summary>
+    static void RainProfile(VolumeProfile p)
+    {
+        var sky = Part<HDRISky>(p); Is(sky.hdriSky, AssetDatabase.LoadAssetAtPath<Cubemap>(Root + "/Sky/T_Sky_Rain.hdr") ?? throw new Exception("the picture of the sky is missing: Sky/T_Sky_Rain.hdr")); Is(sky.skyIntensityMode, SkyIntensityMode.Multiplier); Is(sky.multiplier, 9000 / 4.67f); Is(sky.rotation, 40); Is(Part<WhiteBalance>(p).temperature, -4); Is(Part<ColorAdjustments>(p).contrast, 20); Is(Part<ColorAdjustments>(p).saturation, -6);
+        var f = Part<Fog>(p); Is(f.meanFreePath, 420); Is(f.maximumHeight, 160); Is(f.albedo, new Color(.93f, .96f, 1)); Is(Part<Exposure>(p).compensation, .35f);
+    }
+    static void Shower(ShibuyaCity c)
+    {
+        var file = Made + "/Rain.asset"; var p = AssetDatabase.LoadAssetAtPath<VolumeProfile>(file); if (!p) { p = ScriptableObject.CreateInstance<VolumeProfile>(); AssetDatabase.CreateAsset(p, file); } RainProfile(p); if (!c.wet) { c.wet = new GameObject("Rain").AddComponent<Volume>(); c.wet.transform.SetParent(c.day.transform.parent); c.wet.isGlobal = true; c.wet.priority = 1.5f; c.wet.weight = 0; } c.wet.sharedProfile = p;
+        var path = Made + "/Materials/Rain_Drop.mat"; var m = AssetDatabase.LoadAssetAtPath<Material>(path); if (!m) AssetDatabase.CreateAsset(m = new Material(UnityEngine.Shader.Find("HDRP/Unlit")), path); m.SetColor("_UnlitColor", new Color(.82f, .86f, .9f, .2f)); m.SetFloat("_DoubleSidedEnable", 1); HDMaterial.SetSurfaceType(m, true); HDMaterial.ValidateMaterial(m); EditorUtility.SetDirty(m); c.drop = m;
     }
     static void NightProfile(VolumeProfile p)
     {

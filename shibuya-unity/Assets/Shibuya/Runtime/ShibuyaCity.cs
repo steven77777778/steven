@@ -9,21 +9,22 @@ using UnityEngine.Rendering.HighDefinition;
 public class ShibuyaCity : MonoBehaviour
 {
     [Serializable] public class Shop { public string name; public Vector3 at; public ShibuyaStock stock; public Light[] lights = new Light[0]; public HDAdditionalReflectionData probe; public Cubemap byDay, byNight; [NonSerialized] public bool seen, drawn, near; }
-    public Shop[] shops = new Shop[0]; public Light sun; public Light[] lamps = new Light[0]; public HDAdditionalReflectionData[] probes = new HDAdditionalReflectionData[0]; public Cubemap[] byDay = new Cubemap[0], byNight = new Cubemap[0]; public Volume day, dark, indoors; public ShibuyaCrowd crowd; public ShibuyaTraffic traffic; [HideInInspector] public Vector3[] path = new Vector3[0]; public Vector3 sunlight = new Vector3(-.353f, -.788f, .504f);
+    public Shop[] shops = new Shop[0]; public Light sun; public Light[] lamps = new Light[0]; public HDAdditionalReflectionData[] probes = new HDAdditionalReflectionData[0]; public Cubemap[] byDay = new Cubemap[0], byNight = new Cubemap[0]; public Volume day, dark, indoors, wet; public Material drop; ParticleSystem drops; public ShibuyaCrowd crowd; public ShibuyaTraffic traffic; [HideInInspector] public Vector3[] path = new Vector3[0]; public Vector3 sunlight = new Vector3(-.353f, -.788f, .504f);
     public bool night, rain; [Tooltip("light was baked for day and night")] public bool baked; [Tooltip("metres")] public float goods = 42, lit = 45, moving = 16;
     static readonly int Night = Shader.PropertyToID("_ShibuyaNight"), Wet = Shader.PropertyToID("_ShibuyaWet"); int turn, waiting;
 
     void OnEnable() => Apply();
+    void OnDisable() { if (drops) { if (Application.isPlaying) Destroy(drops.gameObject); else DestroyImmediate(drops.gameObject); } }
     void OnValidate() { if (isActiveAndEnabled) Apply(); }
     public void Set(bool atNight, bool inRain) { night = atNight; rain = inRain; Apply(); }
     public void Apply()
     {
         Shader.SetGlobalFloat(Night, night ? 1 : 0); Shader.SetGlobalFloat(Wet, rain ? 1 : 0); ShibuyaPeople.raining = rain;
-        if (day) day.weight = night ? 0 : 1; if (dark) dark.weight = night ? 1 : 0;
-        if (sun) { sun.transform.rotation = Quaternion.LookRotation(night ? new Vector3(-.35f, -.75f, -.55f) : sunlight); sun.lightUnit = LightUnit.Lux; sun.intensity = night ? .3f : rain ? 9000 : 95000; sun.useColorTemperature = true; sun.colorTemperature = night ? 8000 : 5700; sun.enabled = !night; /* the moon cannot be seen between these lights, but its shadows cost 4 ms */ }
+        if (day) day.weight = night ? 0 : 1; if (dark) dark.weight = night ? 1 : 0; if (wet) wet.weight = rain && !night ? 1 : 0;
+        if (sun) { sun.transform.rotation = Quaternion.LookRotation(night ? new Vector3(-.35f, -.75f, -.55f) : sunlight); sun.lightUnit = LightUnit.Lux; sun.intensity = night ? .3f : rain ? 9000 : 95000; sun.useColorTemperature = true; sun.colorTemperature = night ? 8000 : 5700; sun.enabled = !night && !(rain && wet); /* the moon cannot be seen between these lights, but its shadows cost 4 ms */ }
         foreach (var l in lamps) if (l && l.gameObject.activeSelf != night) l.gameObject.SetActive(night); // drawn once when it is switched on
         Bounce(); foreach (var s in shops) { s.seen = false; if (s.probe) Stored(s.probe, s.byDay, s.byNight); }
-        waiting = 0; for (int i = 0; i < probes.Length; i++) if (probes[i] && !Stored(probes[i], i < byDay.Length ? byDay[i] : null, i < byNight.Length ? byNight[i] : null)) waiting = probes.Length;
+        waiting = 0; float dim = rain && wet && !night ? .4f : 1; foreach (var p in probes) if (p && p.settingsRaw.lighting.multiplier != dim) p.settingsRaw.lighting.multiplier = dim; for (int i = 0; i < probes.Length; i++) if (probes[i] && !Stored(probes[i], i < byDay.Length ? byDay[i] : null, i < byNight.Length ? byNight[i] : null)) waiting = probes.Length;
     }
     /// <summary>surroundings that were drawn beforehand, see "reflections" in the editor; otherwise they are drawn while walking</summary>
     bool Stored(HDAdditionalReflectionData p, Cubemap d, Cubemap n)
@@ -50,11 +51,22 @@ public class ShibuyaCity : MonoBehaviour
     /// <summary>what happened lately, for measuring</summary>
     public static readonly List<(float time, string what)> News = new List<(float, string)>(); static void Tell(string s) { if (Application.isPlaying) { if (News.Count > 400) News.RemoveAt(0); News.Add((Time.realtimeSinceStartup, s)); } }
     // the baked light arrives a moment after the scene, so this is asked again and again
-    void Bounce() { if (!baked) return; var v = ProbeReferenceVolume.instance; string want = night ? "Night" : "Day"; if (v.lightingScenario != null && v.lightingScenario != want) v.lightingScenario = want; }
+    void Bounce() { if (!baked) return; var v = ProbeReferenceVolume.instance; string want = night || rain && wet ? "Night" : "Day"; /* in the rain no sun bounces from the walls; the light of the clouds comes on top of what is stored */ if (v.lightingScenario != null && v.lightingScenario != want) v.lightingScenario = want; }
     /// <summary>switches everything for somebody standing at this place</summary>
-    public void Around(Vector3 eye) { Bounce(); if (indoors) indoors.weight = Inside(eye); foreach (var s in shops) Near(s, eye, true); }
+    public void Around(Vector3 eye) { Bounce(); if (indoors) indoors.weight = Inside(eye); foreach (var s in shops) Near(s, eye, true); Pour(eye); if (drops && !Application.isPlaying) { drops.Simulate(1.6f, true, true); drops.Pause(); } }
+    /// <summary>streaks of rain around the visitor, none under the roof of a shop</summary>
+    void Pour(Vector3 eye)
+    {
+        bool want = rain && drop && !(indoors && indoors.weight > .5f); if (!drops)
+        {
+            if (!want) return; var g = new GameObject("Rain") { hideFlags = HideFlags.DontSave, layer = ShibuyaPeople.Moving }; g.transform.SetParent(transform, false); drops = g.AddComponent<ParticleSystem>(); drops.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var m = drops.main; m.simulationSpace = ParticleSystemSimulationSpace.World; m.startSpeed = new ParticleSystem.MinMaxCurve(8, 9.5f); m.startLifetime = 1; m.startSize = new ParticleSystem.MinMaxCurve(.0035f, .0065f); m.maxParticles = 5000; m.playOnAwake = false; m.prewarm = false; var e = drops.emission; e.rateOverTime = 4200; var s = drops.shape; s.shapeType = ParticleSystemShapeType.Box; s.rotation = new Vector3(86, 0, 0); s.scale = new Vector3(17, 17, .1f);
+            var r = g.GetComponent<ParticleSystemRenderer>(); r.renderMode = ParticleSystemRenderMode.Stretch; r.velocityScale = .034f; r.lengthScale = 1; r.sharedMaterial = drop; r.shadowCastingMode = ShadowCastingMode.Off; r.receiveShadows = false; r.motionVectorGenerationMode = MotionVectorGenerationMode.Camera;
+        }
+        drops.transform.position = eye + Vector3.up * 5.5f; if (want && !drops.isPlaying) drops.Play(); else if (!want && (drops.isPlaying || drops.particleCount > 0)) drops.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+    }
     void Start() { if (Application.isPlaying && Camera.main) Around(Camera.main.transform.position); }
-    void Update() { if (!Application.isPlaying || shops.Length == 0) return; var c = Camera.main; if (!c) return; Bounce(); Refresh(); if (work.Count > 0) Do(work.Dequeue()); if (indoors && Time.frameCount % 5 == 0) indoors.weight = Mathf.MoveTowards(indoors.weight, Inside(c.transform.position), .12f); if (night) { var l = lamps.Length > 0 ? lamps[Time.frameCount % lamps.Length] : null; if (l) l.GetComponent<HDAdditionalLightData>().alwaysDrawDynamicShadows = Vector3.Distance(l.transform.position, c.transform.position) < moving; } for (int k = 0; k < 4; k++) Near(shops[turn = (turn + 1) % shops.Length], c.transform.position, false); }
+    void Update() { if (!Application.isPlaying || shops.Length == 0) return; var c = Camera.main; if (!c) return; Bounce(); Refresh(); Pour(c.transform.position); if (work.Count > 0) Do(work.Dequeue()); if (indoors && Time.frameCount % 5 == 0) indoors.weight = Mathf.MoveTowards(indoors.weight, Inside(c.transform.position), .12f); if (night) { var l = lamps.Length > 0 ? lamps[Time.frameCount % lamps.Length] : null; if (l) l.GetComponent<HDAdditionalLightData>().alwaysDrawDynamicShadows = Vector3.Distance(l.transform.position, c.transform.position) < moving; } for (int k = 0; k < 4; k++) Near(shops[turn = (turn + 1) % shops.Length], c.transform.position, false); }
     void Near(Shop s, Vector3 eye, bool first)
     {
         float d = Vector3.Distance(eye, s.at), slack = first ? 0 : 6;
