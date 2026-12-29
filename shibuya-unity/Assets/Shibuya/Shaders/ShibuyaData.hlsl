@@ -4,13 +4,14 @@
 #include "Packages/com.unity.render-pipelines.high-definition/Runtime/Material/Lit/LitData.hlsl"
 #undef GetSurfaceAndBuiltinData
 
+SAMPLER(sampler_trilinear_repeat_aniso8); // not the one of the colour map: passes for depth and motion have no colour, Unity then refuses the borrowed sampler
 float2 Flip(float2 uv) { return float2(uv.x, 1.0 - uv.y); }
 #ifdef SHADER_STAGE_RAY_TRACING
-#define TAKE(map, uv) SAMPLE_TEXTURE2D_LOD(map, sampler_BaseColorMap, Flip(uv), 0)
+#define TAKE(map, uv) SAMPLE_TEXTURE2D_LOD(map, sampler_trilinear_repeat_aniso8, Flip(uv), 0)
 #define TAKE_CELL(map, uv, dx, dy) TAKE(map, uv)
 #else
-#define TAKE(map, uv) SAMPLE_TEXTURE2D(map, sampler_BaseColorMap, Flip(uv))
-#define TAKE_CELL(map, uv, dx, dy) SAMPLE_TEXTURE2D_GRAD(map, sampler_BaseColorMap, Flip(uv), dx, dy)
+#define TAKE(map, uv) SAMPLE_TEXTURE2D(map, sampler_trilinear_repeat_aniso8, Flip(uv))
+#define TAKE_CELL(map, uv, dx, dy) SAMPLE_TEXTURE2D_GRAD(map, sampler_trilinear_repeat_aniso8, Flip(uv), dx, dy)
 #endif
 #define TAKE_POINT(map, uv) SAMPLE_TEXTURE2D_LOD(map, s_point_clamp_sampler, Flip(uv), 0)
 
@@ -84,7 +85,7 @@ void GetSurfaceAndBuiltinData(FragInputs input, float3 V, inout PositionInputs p
     float3 ink = TAKE(_BaseColorMap, uv).rgb; color = ink * 0.45; rough = 0.35; metal = 0.0; glow = ink * nits;
 #elif defined(_KIND_WINDOW)
     float blind, lit; float3 v = normalize(float3(dot(V, normalize(T)), dot(V, normalize(B)), max(dot(V, N), 0.03))); float2 at = WindowRoom(uv, v, blind, lit); float lod = clamp(log2(max(length(input.positionRWS) * 0.18, 1.0)), 0.0, 5.0);
-    float3 room = blind > 0.0 ? float3(0.42, 0.41, 0.38) * blind : SAMPLE_TEXTURE2D_LOD(_BaseColorMap, sampler_BaseColorMap, Flip(at), lod).rgb; color = room * 0.12; rough = 0.04; metal = 0.0; glow = room * lit * nits;
+    float3 room = blind > 0.0 ? float3(0.42, 0.41, 0.38) * blind : SAMPLE_TEXTURE2D_LOD(_BaseColorMap, sampler_trilinear_repeat_aniso8, Flip(at), lod).rgb; color = room * 0.12; rough = 0.04; metal = 0.0; glow = room * lit * nits;
 #elif defined(_KIND_LEAF)
     float across = abs(uv.x - 0.5); color = color * (0.82 + 0.3 * smoothstep(0.42, 0.0, across)) + 0.03 * smoothstep(0.03, 0.0, across); color = max(0.0, lerp(dot(color, float3(0.2126, 0.7152, 0.0722)).xxx, color, 1.25)); rough = max(rough, 0.62); ao = 0.6;
 #else
