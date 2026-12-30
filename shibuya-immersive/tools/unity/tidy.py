@@ -59,7 +59,7 @@ if tri[..., 0].max() < 1.01 and len(parts) == 1:
     if post.sum(): ix = np.concatenate([ix, at[ix.reshape(-1, 3)[post].ravel()]]); v = np.concatenate([v, w]); save(f, v, ix, [(parts[0][0], 0, len(ix))]); print(f'railing: second post, {post.sum()} triangles')
 
 n = 0
-for file in sorted(os.listdir(city)):
+for file in sorted(x for x in os.listdir(city) if x.endswith('.smesh')):
     f = os.path.join(city, file); v, ix, parts = load(f)
     for s, a, c in parts:
         if s != 'Window_ShopPhoto': continue
