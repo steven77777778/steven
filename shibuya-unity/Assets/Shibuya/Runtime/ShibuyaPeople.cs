@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Unity.Burst;
 using Unity.Collections;
+using Unity.Jobs;
 using UnityEngine;
 using UnityEngine.Jobs;
 using UnityEngine.Rendering;
@@ -19,7 +20,7 @@ public partial class ShibuyaPeople : MonoBehaviour
         public int slot, face, level = -1, now, holdClip = -1, holdKind, gait; public float scale = .92f, mix, hold, holdPhase, look, nod, seed, fade = -1, near; public bool used, female; public readonly int[] clip = new int[2]; public readonly float[] phase = new float[2];
         public Transform root; public Transform[] bones; public SkinnedMeshRenderer skin; public Material[] paint; public int bag; public bool brolly, clear; public float shade; public readonly List<Item> items = new List<Item>();
     }
-    public Body[] bodies = new Body[0]; NativeArray<Key> keys; NativeArray<Pose> poses; TransformAccessArray bones; readonly Dictionary<string, List<int>> clips = new Dictionary<string, List<int>>(); public Random random = new Random(7);
+    public Body[] bodies = new Body[0]; NativeArray<Key> keys; NativeArray<Pose> poses; NativeArray<Key> bent; NativeArray<Vector3> pivots; TransformAccessArray bones; readonly Dictionary<string, List<int>> clips = new Dictionary<string, List<int>>(); public Random random = new Random(7);
     static readonly int Top = Shader.PropertyToID("_ShibuyaTop"), Bottom = Shader.PropertyToID("_ShibuyaBottom"), Hair0 = Shader.PropertyToID("_ShibuyaHair0"), Hair1 = Shader.PropertyToID("_ShibuyaHair1"), Skin = Shader.PropertyToID("_ShibuyaSkin"), Colour = Shader.PropertyToID("_BaseColorMap"), Normal = Shader.PropertyToID("_NormalMap"), Mask = Shader.PropertyToID("_MaskMap");
     public float R() => (float)random.NextDouble(); public bool Ready => keys.IsCreated;
 
@@ -28,11 +29,11 @@ public partial class ShibuyaPeople : MonoBehaviour
         if (Ready || !cast || !cast.motion) return; var raw = cast.motion.GetData<short>(); int n = raw.Length / 7; keys = new NativeArray<Key>(n, Allocator.Persistent, NativeArrayOptions.UninitializedMemory); const float u = 1 / 32767f;
         for (int i = 0, k = 0; i < n; i++, k += 7) { float x = raw[k] * u, y = raw[k + 1] * u, z = raw[k + 2] * u, w = raw[k + 3] * u, l = 1 / Mathf.Sqrt(x * x + y * y + z * z + w * w); keys[i] = new Key { q = new Quaternion(x * l, y * l, z * l, w * l), p = new Vector3(raw[k + 4], raw[k + 5], raw[k + 6]) * (3 * u) }; }
         clips.Clear(); for (int i = 0; i < cast.clips.Length; i++) { var name = cast.clips[i].kind + cast.clips[i].female; if (!clips.TryGetValue(name, out var l)) clips[name] = l = new List<int>(); l.Add(i); }
-        poses = new NativeArray<Pose>(capacity, Allocator.Persistent); bodies = new Body[capacity]; var all = new Transform[capacity * Bones]; for (int s = 0; s < capacity; s++) { bodies[s] = Make(s); bodies[s].bones.CopyTo(all, s * Bones); } bones = new TransformAccessArray(all); Grips();
+        poses = new NativeArray<Pose>(capacity, Allocator.Persistent); bent = new NativeArray<Key>(capacity * Bones, Allocator.Persistent); pivots = new NativeArray<Vector3>(cast.joints, Allocator.Persistent); bodies = new Body[capacity]; var all = new Transform[capacity * Bones]; for (int s = 0; s < capacity; s++) { bodies[s] = Make(s); bodies[s].bones.CopyTo(all, s * Bones); } bones = new TransformAccessArray(all); Grips();
     }
     public void Close()
     {
-        if (bones.isCreated) bones.Dispose(); if (keys.IsCreated) keys.Dispose(); if (poses.IsCreated) poses.Dispose();
+        if (bones.isCreated) bones.Dispose(); if (keys.IsCreated) keys.Dispose(); if (poses.IsCreated) poses.Dispose(); if (bent.IsCreated) bent.Dispose(); if (pivots.IsCreated) pivots.Dispose();
         foreach (var b in bodies) { if (b.paint != null) foreach (var m in b.paint) Remove(m); if (b.root) Remove(b.root.gameObject); } bodies = new Body[0]; Forget();
     }
     static void Remove(UnityEngine.Object o) { if (Application.isPlaying) Destroy(o); else DestroyImmediate(o); }
@@ -119,28 +120,53 @@ public partial class ShibuyaPeople : MonoBehaviour
             }
             poses[s] = p;
         }
-        new Job { keys = keys, poses = poses, headF = cast.headF, neckF = cast.neckF, headM = cast.headM, neckM = cast.neckM }.Schedule(bones).Complete(); Carry();
+        var bend = new Bend { keys = keys, poses = poses, pivots = pivots, to = bent }.Schedule(bodies.Length, 8); new Job { from = bent, poses = poses, headF = cast.headF, neckF = cast.neckF, headM = cast.headM, neckM = cast.neckM }.Schedule(bones, bend).Complete(); Carry();
+    }
+    static Key Mix(Key a, Key b, float t)
+    {
+        float s = a.q.x * b.q.x + a.q.y * b.q.y + a.q.z * b.q.z + a.q.w * b.q.w < 0 ? -t : t, r = 1 - t; float x = a.q.x * r + b.q.x * s, y = a.q.y * r + b.q.y * s, z = a.q.z * r + b.q.z * s, w = a.q.w * r + b.q.w * s, l = 1 / Mathf.Sqrt(x * x + y * y + z * z + w * w);
+        return new Key { q = new Quaternion(x * l, y * l, z * l, w * l), p = a.p * r + b.p * t };
+    }
+    static Key Mul(Key a, Key b) => new Key { q = a.q * b.q, p = a.p + a.q * b.p };
+    static Key Back(Key a) { var q = new Quaternion(-a.q.x, -a.q.y, -a.q.z, a.q.w); return new Key { q = q, p = -(q * a.p) }; }
+    /// <summary>the bone this one hangs on; arms hang on the chest</summary>
+    static int Parent(int b) { if (b == 6 || b == 25) return 3; if (b == 44 || b == 48) return 0; int hand = b >= 10 && b < 25 ? LeftHand : b >= 29 && b < 44 ? RightHand : -1; return hand > 0 && (b - hand - 1) % 3 == 0 ? hand : b - 1; }
+
+    /// <summary>One body: mixes two movements joint by joint from the hips outwards. Mixing every bone on its own tears hands apart when the movements differ by more than half a turn.</summary>
+    [BurstCompile]
+    struct Bend : IJobParallelFor
+    {
+        [ReadOnly] public NativeArray<Key> keys; [ReadOnly] public NativeArray<Pose> poses; [ReadOnly] public NativeArray<Vector3> pivots; [NativeDisableParallelForRestriction] public NativeArray<Key> to;
+        Key At(int f, int g, float t, int b) => Mix(keys[f * Bones + b], keys[g * Bones + b], t);
+        /// <summary>between two positions against the bone it hangs on; the joint itself moves on a straight line</summary>
+        static Key Join(Key a, Key b, float t, Vector3 pivot) { var m = Mix(a, b, t); m.p = Vector3.Lerp(a.q * pivot + a.p, b.q * pivot + b.p, t) - m.q * pivot; return m; }
+        public void Execute(int s)
+        {
+            var p = poses[s]; if (p.on == 0) return; bool two = p.mix > .002f, hold = p.hold > .002f; int o = s * Bones, j = p.female != 0 ? 0 : Bones;
+            for (int b = 0; b < Bones; b++)
+            {
+                var m = At(p.a0, p.a1, p.a, b); int up = b == 0 ? -1 : Parent(b);
+                if (two) { var n = At(p.b0, p.b1, p.b, b); m = up < 0 ? Join(m, n, p.mix, pivots[j]) : Mul(to[o + up], Join(Mul(Back(At(p.a0, p.a1, p.a, up)), m), Mul(Back(At(p.b0, p.b1, p.b, up)), n), p.mix, pivots[j + b])); }
+                to[o + b] = m;
+            }
+            if (!hold) return;
+            for (int side = 0; side < 2; side++)
+            {
+                if ((p.mask & (side == 0 ? 2 : 1)) == 0) continue; int first = side == 0 ? 6 : 25; var was = new NativeArray<Key>(19, Allocator.Temp); for (int k = 0; k < 19; k++) was[k] = to[o + first + k];
+                for (int k = 0; k < 19; k++) { int b = first + k, up = Parent(b); var old = up == 3 ? to[o + 3] : was[up - first]; to[o + b] = Mul(to[o + up], Join(Mul(Back(old), was[k]), Mul(Back(At(p.o0, p.o1, p.o, up)), At(p.o0, p.o1, p.o, b)), p.hold, pivots[j + b])); }
+                was.Dispose();
+            }
+            if ((p.mask & 4) != 0) { Key was4 = to[o + 4], was5 = to[o + 5]; to[o + 4] = Mul(to[o + 3], Join(Mul(Back(to[o + 3]), was4), Mul(Back(At(p.o0, p.o1, p.o, 3)), At(p.o0, p.o1, p.o, 4)), p.hold, pivots[j + 4])); to[o + 5] = Mul(to[o + 4], Join(Mul(Back(was4), was5), Mul(Back(At(p.o0, p.o1, p.o, 4)), At(p.o0, p.o1, p.o, 5)), p.hold, pivots[j + 5])); }
+        }
     }
     [BurstCompile]
     struct Job : IJobParallelForTransform
     {
-        [ReadOnly] public NativeArray<Key> keys; [ReadOnly] public NativeArray<Pose> poses; public Vector3 headF, neckF, headM, neckM;
-        static Key Mix(Key a, Key b, float t)
-        {
-            float s = a.q.x * b.q.x + a.q.y * b.q.y + a.q.z * b.q.z + a.q.w * b.q.w < 0 ? -t : t, r = 1 - t; float x = a.q.x * r + b.q.x * s, y = a.q.y * r + b.q.y * s, z = a.q.z * r + b.q.z * s, w = a.q.w * r + b.q.w * s, l = 1 / Mathf.Sqrt(x * x + y * y + z * z + w * w);
-            return new Key { q = new Quaternion(x * l, y * l, z * l, w * l), p = a.p * r + b.p * t };
-        }
-        static Key Mul(Key a, Key b) => new Key { q = a.q * b.q, p = a.p + a.q * b.p };
-        static Key Back(Key a) { var q = new Quaternion(-a.q.x, -a.q.y, -a.q.z, a.q.w); return new Key { q = q, p = -(q * a.p) }; }
+        [ReadOnly] public NativeArray<Key> from; [ReadOnly] public NativeArray<Pose> poses; public Vector3 headF, neckF, headM, neckM;
         static Key Turn(Vector3 pivot, float yaw, float nod) { float a = yaw * .5f, b = nod * .5f; var q = new Quaternion(0, Mathf.Sin(a), 0, Mathf.Cos(a)) * new Quaternion(Mathf.Sin(b), 0, 0, Mathf.Cos(b)); return new Key { q = q, p = pivot - q * pivot }; }
-        Key At(int f, int g, float t, int b) => Mix(keys[f * Bones + b], keys[g * Bones + b], t);
         public void Execute(int i, TransformAccess t)
         {
-            var p = poses[i / Bones]; int b = i % Bones; if (p.on == 0) return; var m = At(p.a0, p.a1, p.a, b); if (p.mix > .002f) m = Mix(m, At(p.b0, p.b1, p.b, b), p.mix);
-            if (p.hold > .002f && ((p.mask & 1) != 0 && b >= 25 && b < 44 || (p.mask & 2) != 0 && b >= 6 && b < 25 || (p.mask & 4) != 0 && (b == 4 || b == 5)))
-            {
-                var chest = At(p.a0, p.a1, p.a, 3); if (p.mix > .002f) chest = Mix(chest, At(p.b0, p.b1, p.b, 3), p.mix); m = Mix(m, Mul(chest, Mul(Back(At(p.o0, p.o1, p.o, 3)), At(p.o0, p.o1, p.o, b))), p.hold);
-            }
+            var p = poses[i / Bones]; int b = i % Bones; if (p.on == 0) return; var m = from[i];
             if (b == 5) m = Mul(m, Turn(p.female != 0 ? headF : headM, p.look, p.nod)); else if (b == 4) m = Mul(m, Turn(p.female != 0 ? neckF : neckM, p.look * .4f, p.nod * .4f)); t.SetLocalPositionAndRotation(m.p, m.q);
         }
     }
