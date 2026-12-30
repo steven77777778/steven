@@ -13,7 +13,7 @@ public class ShibuyaBench : MonoBehaviour
     public ShibuyaCity city; public ShibuyaWalker walker;
     IEnumerator Start()
     {
-        var a = Environment.GetCommandLineArgs(); int each = Array.IndexOf(a, "-each"); if (each >= 0 && each + 1 < a.Length) { yield return Each(a[each + 1]); yield break; } int k = Array.IndexOf(a, "-bench"); if (k < 0 || k + 1 >= a.Length || city.path.Length < 2) yield break;
+        var a = Environment.GetCommandLineArgs(); int each = Array.IndexOf(a, "-each"); if (each >= 0 && each + 1 < a.Length) { yield return Each(a[each + 1]); yield break; } int hear = Array.IndexOf(a, "-listen"); if (hear >= 0 && hear + 1 < a.Length) { yield return Listen(a[hear + 1]); yield break; } int k = Array.IndexOf(a, "-bench"); if (k < 0 || k + 1 >= a.Length || city.path.Length < 2) yield break;
         walker.enabled = false; walker.GetComponent<CharacterController>().enabled = false; QualitySettings.vSyncCount = 0; Application.targetFrameRate = -1; int brief = Array.IndexOf(a, "-seconds"); float take = brief > 0 ? float.Parse(a[brief + 1]) : 45; int weathers = Array.IndexOf(a, "-day") > 0 ? 1 : 4; var text = $"{SystemInfo.graphicsDeviceName}, {Screen.width}x{Screen.height}, {SystemInfo.graphicsDeviceType}\n"; var cam = walker.eyes.transform; cam.localPosition = new Vector3(0, 1.62f, 0); cam.localRotation = Quaternion.identity;
         foreach (var (night, rain) in new[] { (false, false), (true, false), (false, true), (true, true) }.Take(weathers))
         {
@@ -22,6 +22,16 @@ public class ShibuyaBench : MonoBehaviour
             ms.Sort(); gpu.Sort(); text += $"{(night ? "night" : "day")}{(rain ? ", rain" : "")}: average {1000 / ms.Average():0} fps, slowest 1%: {1000 / ms[(int)(ms.Count * .99f)]:0} fps, half of the pictures below {ms[ms.Count / 2]:0.0} ms" + (gpu.Count > 0 ? $", graphics card {gpu[gpu.Count / 2]:0.0} ms" : "") + $", DLSS from {size / ms.Count:0} %" + $", graphics memory {UnityEngine.Profiling.Profiler.GetAllocatedMemoryForGraphicsDriver() / 1048576} MB, memory {UnityEngine.Profiling.Profiler.GetTotalAllocatedMemoryLong() / 1048576} MB\n"; foreach (var s in slow.OrderByDescending(s => s.ms).Take(14).OrderBy(s => s.t)) text += $"   {s.t:0.0} s: {s.ms:0} ms (processor {s.cpu:0}, graphics {s.gpu:0}) {s.why}\n";
         }
         File.WriteAllText(a[k + 1], text); Application.Quit();
+    }
+    /// <summary>Shibuya.exe -listen sound.wav: the crossing when people walk, the street with steps, a train on the bridge, rain, the inside of a shop</summary>
+    IEnumerator Listen(string file)
+    {
+        walker.enabled = false; walker.GetComponent<CharacterController>().enabled = false; var cam = walker.eyes.transform; cam.localPosition = new Vector3(0, 1.62f, 0); cam.localRotation = Quaternion.identity; var ear = UnityEngine.Object.FindAnyObjectByType<AudioListener>().gameObject.AddComponent<ShibuyaEar>(); var sound = UnityEngine.Object.FindAnyObjectByType<ShibuyaSound>(); sound.volume = .25f; yield return new WaitForSeconds(4); ear.Begin(); var text = $"listener volume {AudioListener.volume}, {AudioSettings.outputSampleRate} Hz, {AudioSettings.speakerMode}\n"; string Loud() => string.Join(", ", sound.GetComponentsInChildren<AudioSource>().Where(s => s.isPlaying && s.volume > .005f).Select(s => $"{s.name} {s.volume:0.00}"));
+        var shop = city.shops.OrderBy(s => s.name.Contains("konbini") ? 0 : 1).First(s => s.probe); var room = shop.probe.transform.position; room.y = .15f; var street = city.path[city.path.Length / 2]; foreach (var (name, at, to, rain, take) in new[] { ("crossing, people walk", new Vector3(-9, .15f, 5), new Vector3(2, 0, -2), false, 16f), ("street with steps", street + Vector3.up * .15f, street + Vector3.forward, false, 10f), ("train on the bridge", new Vector3(44, .15f, -6), new Vector3(58, 0, 4), false, 26f), ("rain on the crossing", new Vector3(-9, .15f, 5), new Vector3(2, 0, -2), true, 12f), ("inside of a shop", room, room + Vector3.forward, false, 10f) })
+        {
+            city.Set(false, rain); walker.transform.SetPositionAndRotation(at, Quaternion.LookRotation(new Vector3(to.x - at.x, 0, to.z - at.z))); if (name.StartsWith("crossing")) ShibuyaSignals.time = 49; if (name.StartsWith("train")) city.train.Come(); float begin = ear.Seconds; for (float t = 0, step = 0; t < take; t += Time.deltaTime) { yield return null; if (!name.StartsWith("train") && !name.StartsWith("crossing") && (step += Time.deltaTime) > .52f) { step = 0; ShibuyaSound.Step(1); } if (t < take / 2 && t + Time.deltaTime >= take / 2) text += $"{begin:0.0} s {name}: {Loud()}\n"; }
+        }
+        ear.Save(file); File.WriteAllText(Path.ChangeExtension(file, "txt"), text); Application.Quit();
     }
     /// <summary>Shibuya.exe -each result.txt: the same view with one effect less each time; tells what costs how much</summary>
     IEnumerator Each(string file)

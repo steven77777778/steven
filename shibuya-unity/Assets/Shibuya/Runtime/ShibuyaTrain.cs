@@ -26,6 +26,8 @@ public class ShibuyaTrain : MonoBehaviour
     }
     void Update() { var c = Camera.main; if (c && cars != null && Time.deltaTime > 0) Step(Mathf.Min(Time.deltaTime, .1f), c.transform.position); }
 
+    /// <summary>the next train starts now</summary>
+    public void Come() { dir = 1; at = End * .35f; wait = 0; }
     Vector3 Track(float s, float side)
     {
         var t = fleet.track; int n = t.Length / 2 - 1; float f = Mathf.Clamp(s / fleet.trackStep, 0, n - .001f); int i = (int)f; f -= i; return new Vector3(Mathf.Lerp(t[i * 2], t[i * 2 + 2], f) + side, rails, Mathf.Lerp(t[i * 2 + 1], t[i * 2 + 3], f));
