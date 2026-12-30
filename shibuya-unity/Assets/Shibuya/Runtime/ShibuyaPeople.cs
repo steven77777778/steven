@@ -136,13 +136,13 @@ public partial class ShibuyaPeople : MonoBehaviour
     [BurstCompile]
     struct Bend : IJobParallelFor
     {
-        [ReadOnly] public NativeArray<Key> keys; [ReadOnly] public NativeArray<Pose> poses; [ReadOnly] public NativeArray<Vector3> pivots; [NativeDisableParallelForRestriction] public NativeArray<Key> to;
-        Key At(int f, int g, float t, int b) => Mix(keys[f * Bones + b], keys[g * Bones + b], t);
+        [ReadOnly] public NativeArray<Key> keys; [ReadOnly] public NativeArray<Pose> poses; [ReadOnly] public NativeArray<Vector3> pivots; [NativeDisableParallelForRestriction] public NativeArray<Key> to; int j; /* pivots of a woman or a man */
+        Key At(int f, int g, float t, int b) => Join(keys[f * Bones + b], keys[g * Bones + b], t, pivots[j + b]);
         /// <summary>between two positions against the bone it hangs on; the joint itself moves on a straight line</summary>
         static Key Join(Key a, Key b, float t, Vector3 pivot) { var m = Mix(a, b, t); m.p = Vector3.Lerp(a.q * pivot + a.p, b.q * pivot + b.p, t) - m.q * pivot; return m; }
         public void Execute(int s)
         {
-            var p = poses[s]; if (p.on == 0) return; bool two = p.mix > .002f, hold = p.hold > .002f; int o = s * Bones, j = p.female != 0 ? 0 : Bones;
+            var p = poses[s]; if (p.on == 0) return; bool two = p.mix > .002f, hold = p.hold > .002f; int o = s * Bones; j = p.female != 0 ? 0 : Bones;
             for (int b = 0; b < Bones; b++)
             {
                 var m = At(p.a0, p.a1, p.a, b); int up = b == 0 ? -1 : Parent(b);
