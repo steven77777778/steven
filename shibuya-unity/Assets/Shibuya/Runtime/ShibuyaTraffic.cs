@@ -99,6 +99,13 @@ public class ShibuyaTraffic : MonoBehaviour
         }
         for (int i = cars.Count - 1; i >= 0; i--) if (cars[i].s >= Length(cars[i].route) - 2) Drop(cars[i]); if (cars.Count < count && R() < dt * 1.6f) Enter(false); foreach (var c in cars) { At(c.route, c.s, out c.x, out c.z, out c.a); Show(c, eye); Drive(c, dt, eye); } Lamps(); Touch();
     }
+    readonly List<Car> close = new List<Car>(); int asked = -1;
+    /// <summary>the cars one hears: number, place, metres per second, how fast the engine turns</summary>
+    public bool Nearest(int i, Vector3 eye, out int id, out Vector3 at, out float v, out float rev)
+    {
+        if (asked != Time.frameCount) { asked = Time.frameCount; close.Clear(); close.AddRange(cars); close.Sort((a, b) => a.near.CompareTo(b.near)); if (close.Count > 4) { close.RemoveRange(4, close.Count - 4); close.Sort((a, b) => a.root.GetHashCode().CompareTo(b.root.GetHashCode())); } }
+        id = -1; at = default; v = rev = 0; if (i >= close.Count) return false; var c = close[i]; id = c.root.GetHashCode(); at = c.root.position + Vector3.up * .5f; v = c.v; rev = (c.slow ? -.25f : 0) + (c.v < 3 ? c.v * .16f : .28f + Mathf.Repeat(c.v, 4) * .09f); return c.near < 60;
+    }
     void Show(Car c, Vector3 eye)
     {
         c.root.SetPositionAndRotation(new Vector3(c.x, 0, c.z), Quaternion.Euler(0, c.a * Mathf.Rad2Deg, 0)); float d = c.near = Vector3.Distance(c.root.position, eye); int want = d < 15 ? 0 : d < 48 ? 1 : d < 210 ? 2 : 3; if (c.level >= 0 && want > c.level && d < new[] { 15, 48, 210 }[c.level] * 1.07f) want = c.level;

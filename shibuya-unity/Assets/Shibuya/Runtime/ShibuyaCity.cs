@@ -10,7 +10,7 @@ using UnityEngine.Rendering.HighDefinition;
 public class ShibuyaCity : MonoBehaviour
 {
     [Serializable] public class Shop { public string name; public Vector3 at; public ShibuyaStock stock; public Light[] lights = new Light[0]; public HDAdditionalReflectionData probe; public Cubemap byDay, byNight; [NonSerialized] public bool seen, drawn, near; }
-    public Shop[] shops = new Shop[0]; public Light sun; public Light[] lamps = new Light[0]; public HDAdditionalReflectionData[] probes = new HDAdditionalReflectionData[0]; public Cubemap[] byDay = new Cubemap[0], byNight = new Cubemap[0], byRain = new Cubemap[0]; public Volume day, dark, indoors, wet; public Material drop; ParticleSystem drops; public ShibuyaCrowd crowd; public ShibuyaTraffic traffic; [HideInInspector] public Vector3[] path = new Vector3[0]; public Vector3 sunlight = new Vector3(-.353f, -.788f, .504f);
+    public Shop[] shops = new Shop[0]; public Light sun; public Light[] lamps = new Light[0]; public HDAdditionalReflectionData[] probes = new HDAdditionalReflectionData[0]; public Cubemap[] byDay = new Cubemap[0], byNight = new Cubemap[0], byRain = new Cubemap[0]; public Volume day, dark, indoors, wet; public Material drop; ParticleSystem drops; public ShibuyaCrowd crowd; public ShibuyaTraffic traffic; public ShibuyaTrain train; [HideInInspector] public Vector3[] path = new Vector3[0]; public Vector3 sunlight = new Vector3(-.353f, -.788f, .504f);
     public bool night, rain; [Tooltip("light was baked for day and night")] public bool baked; [Tooltip("metres")] public float goods = 42, lit = 45, moving = 16;
     static readonly int Night = Shader.PropertyToID("_ShibuyaNight"), Wet = Shader.PropertyToID("_ShibuyaWet"); int turn, waiting;
 

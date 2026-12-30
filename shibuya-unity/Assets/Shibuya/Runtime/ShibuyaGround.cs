@@ -4,20 +4,27 @@ using UnityEngine;
 /// <summary>The surveyed ground in squares of half a metre: 0 building, 1 pavement, 2 road, 3 6 7 crossing, 4 shopping street, 5 square; 128 added: something stands there. And the way to 18 destinations.</summary>
 public class ShibuyaGround
 {
-    public readonly int w, h, nw, nh; public readonly float x0, z0; public readonly Vector2[] goals; readonly byte[] kind, wall; readonly ushort[] way;
+    public readonly int w, h, nw, nh; public readonly float x0, z0; public readonly Vector2[] goals; readonly byte[] kind, wall, edge; readonly ushort[] way;
     public ShibuyaGround(byte[] b)
     {
         w = BitConverter.ToInt32(b, 0); h = BitConverter.ToInt32(b, 4); goals = new Vector2[BitConverter.ToInt32(b, 8)]; x0 = BitConverter.ToSingle(b, 12); z0 = BitConverter.ToSingle(b, 16); nw = w / 2; nh = h / 2; int o = 20; for (int i = 0; i < goals.Length; i++, o += 8) goals[i] = new Vector2(BitConverter.ToSingle(b, o), BitConverter.ToSingle(b, o + 4));
         kind = new byte[w * h]; wall = new byte[w * h]; way = new ushort[goals.Length * nw * nh]; Buffer.BlockCopy(b, o, kind, 0, w * h); Buffer.BlockCopy(b, o + w * h, wall, 0, w * h); Buffer.BlockCopy(b, o + 2 * w * h, way, 0, way.Length * 2);
+        // decimetres to the next piece of road, up to 2.5 m: two passes, straight steps count 5 and diagonal ones 7
+        edge = new byte[w * h]; for (int i = 0; i < edge.Length; i++) { int k = kind[i] & 127; edge[i] = (byte)(k == 2 || k == 3 || k == 6 || k == 7 ? 0 : 25); }
+        for (int j = 1; j < h - 1; j++) for (int i = 1; i < w - 1; i++) { int p = j * w + i, m = edge[p]; if (m == 0) continue; m = Math.Min(m, Math.Min(Math.Min(edge[p - 1], edge[p - w]) + 5, Math.Min(edge[p - w - 1], edge[p - w + 1]) + 7)); edge[p] = (byte)m; }
+        for (int j = h - 2; j > 0; j--) for (int i = w - 2; i > 0; i--) { int p = j * w + i, m = edge[p]; if (m == 0) continue; m = Math.Min(m, Math.Min(Math.Min(edge[p + 1], edge[p + w]) + 5, Math.Min(edge[p + w + 1], edge[p + w - 1]) + 7)); edge[p] = (byte)m; }
     }
     public int Raw(float x, float z) { int i = Mathf.FloorToInt((x - x0) * 2), j = Mathf.FloorToInt((z - z0) * 2); return i < 0 || j < 0 || i >= w || j >= h ? 0 : kind[j * w + i]; }
     public static bool Crossing(int k) => k == 3 || k == 6 || k == 7; public static bool Pavement(int k) => k == 1 || k == 4 || k == 5;
     public float Height(float x, float z) { int k = Raw(x, z) & 127; return k == 1 || k == 5 || k == 0 ? .12f : k == 4 ? .03f : 0; }
     /// <summary>metres to the nearest wall or obstacle</summary>
-    public float Room(float x, float z)
+    public float Room(float x, float z) => Between(wall, x, z) / 20;
+    /// <summary>metres to the road, 2.5 at most; to the middle of its first half metre</summary>
+    public float Edge(float x, float z) => Between(edge, x, z) / 10;
+    float Between(byte[] wall, float x, float z)
     {
         float u = (x - x0) * 2 - .5f, v = (z - z0) * 2 - .5f; int i = Mathf.FloorToInt(u), j = Mathf.FloorToInt(v); if (i < 0 || j < 0 || i >= w - 1 || j >= h - 1) return 0; float a = u - i, b = v - j; int o = j * w + i;
-        return ((wall[o] * (1 - a) + wall[o + 1] * a) * (1 - b) + (wall[o + w] * (1 - a) + wall[o + w + 1] * a) * b) / 20;
+        return ((wall[o] * (1 - a) + wall[o + 1] * a) * (1 - b) + (wall[o + w] * (1 - a) + wall[o + w + 1] * a) * b);
     }
     /// <summary>direction to a destination; returns the metres that are left, or a huge number where there is no way</summary>
     public float Way(int goal, float x, float z, out Vector2 dir)

@@ -30,7 +30,7 @@ public class ShibuyaCrowd : MonoBehaviour
     {
         bool busy = eye.x * eye.x + eye.z * eye.z < 4900 && R() < .5f; /* the crossing draws people */ var g = ground; for (int tries = 0; tries < 60; tries++)
         {
-            float a = R() * 6.283f, d = first ? Mathf.Sqrt(R()) * radius : radius * (.55f + .42f * R()), x = eye.x + Mathf.Sin(a) * d, z = eye.z + Mathf.Cos(a) * d; if (tries < 25 && busy) { a = R() * 6.283f; d = 14 + R() * 26; float cx = 2 + Mathf.Sin(a) * d, cz = -2 + Mathf.Cos(a) * d; if (first || (cx - eye.x) * (cx - eye.x) + (cz - eye.z) * (cz - eye.z) > 900) { x = cx; z = cz; } } int k = g.Raw(x, z); if (!ShibuyaGround.Pavement(k) || g.Room(x, z) < .45f || k == 1 && first && R() < .35f) continue;
+            float a = R() * 6.283f, d = first ? Mathf.Sqrt(R()) * radius : radius * (.55f + .42f * R()), x = eye.x + Mathf.Sin(a) * d, z = eye.z + Mathf.Cos(a) * d; if (tries < 25 && busy) { a = R() * 6.283f; d = 14 + R() * 26; float cx = 2 + Mathf.Sin(a) * d, cz = -2 + Mathf.Cos(a) * d; if (first || (cx - eye.x) * (cx - eye.x) + (cz - eye.z) * (cz - eye.z) > 900) { x = cx; z = cz; } } int k = g.Raw(x, z); if (!ShibuyaGround.Pavement(k) || g.Room(x, z) < .45f || g.Edge(x, z) < .9f || k == 1 && first && R() < .35f) continue;
             if (!first && !busy && d < radius * .85f && Vector2.Dot(new Vector2(x - eye.x, z - eye.z).normalized, look) > .35f) continue; // in view: rather further away
             int goal = R3(g.goals.Length); if (g.Way(goal, x, z, out _) is var left && (left > 1e8f || left < 12)) continue; bool free = true; foreach (var p in walkers) if (p != o && (p.x - x) * (p.x - x) + (p.z - z) * (p.z - z) < .8f) { free = false; break; } if (!free) continue;
             o.x = x; o.z = z; o.y = g.Height(x, z); o.goal = goal; o.vx = o.vz = 0; o.pace = 1.05f + R() * .55f; o.seed = R(); o.lag = 0; o.group = -1; o.state = State.Walk; o.fade = first ? 1 : 0; o.gait = people.Gait(o.body, o.pace); g.Way(goal, x, z, out var dir); o.yaw = Mathf.Atan2(dir.x, dir.y); o.habit = R() < .17f ? ShibuyaPeople.Text : R() < .06f && !o.body.female ? ShibuyaPeople.Call : 0;
@@ -39,6 +39,13 @@ public class ShibuyaCrowd : MonoBehaviour
         }
         return false;
     }
+    /// <summary>height of the ground; beside a kerb the map of half metres is too coarse and the real ground is asked</summary>
+    float Under(float x, float z)
+    {
+        float h = ground.Height(x, z); if (!quick && ground.Edge(x, z) < .8f) for (int k = 0; k < 4; k++) { float o = ground.Height(x + (k == 0 ? .5f : k == 1 ? -.5f : 0), z + (k == 2 ? .5f : k == 3 ? -.5f : 0)); if (Mathf.Abs(o - h) > .02f) return Physics.Raycast(new Vector3(x, .45f, z), Vector3.down, out var hit, .6f, 1, QueryTriggerInteraction.Ignore) && hit.point.y < .2f ? hit.point.y : h; } return h;
+    }
+    /// <summary>how many people are around, for the voices</summary>
+    public int Near(Vector3 at, float far) { int n = 0; foreach (var o in walkers) if ((o.x - at.x) * (o.x - at.x) + (o.z - at.z) * (o.z - at.z) < far * far) n++; return n; }
     int R3(int n) => people.random.Next(n);
     float Away(float x, float z) { const float e = .4f; return Mathf.Atan2(ground.Room(x + e, z) - ground.Room(x - e, z), ground.Room(x, z + e) - ground.Room(x, z - e)); }
     /// <summary>turns some of the people who stand around into twos and threes who talk to each other</summary>
@@ -85,8 +92,9 @@ public class ShibuyaCrowd : MonoBehaviour
             { float ex = x - eye.x, ez = z - eye.z, d = Mathf.Sqrt(ex * ex + ez * ez); if (d < 1.1f && d > .01f) { float k = (1.1f - d) * 7; fx += ex / d * k; fz += ez / d * k; } }
             float room = g.Room(x, z); if (room < .7f) { float a = Away(x, z), k = (.7f - room) * 6; fx += Mathf.Sin(a) * k; fz += Mathf.Cos(a) * k; }
             if (o.state == State.Stand) { fx *= .2f; fz *= .2f; if (o.group >= 0) fx = fz = 0; }
+            if (want == 0 && !crossing && o.group < 0) { float far = g.Edge(x, z); if (far < .95f) { const float e = .5f; var up = new Vector2(g.Edge(x + e, z) - g.Edge(x - e, z), g.Edge(x, z + e) - g.Edge(x, z - e)); if (up.sqrMagnitude > 1e-4f) { up = up.normalized * ((.95f - far) * 6); fx += up.x; fz += up.y; } } } // not with the toes over the kerb
             float push = want > 0 ? .55f : .3f, q = 1 - Mathf.Exp(-dt * 6); o.vx += (dx * want + fx * push - o.vx) * q; o.vz += (dz * want + fz * push - o.vz) * q; float v = Mathf.Sqrt(o.vx * o.vx + o.vz * o.vz), most = o.pace * 1.8f; if (v > most) { o.vx *= most / v; o.vz *= most / v; v = most; } if (want == 0 && v < .16f) { o.vx = o.vz = 0; v = 0; }
-            float nx = x + o.vx * dt, nz = z + o.vz * dt; int nk = g.Raw(nx, nz); if (nk == 0 || nk >= 128 || want == 0 && !crossing && !ShibuyaGround.Pavement(nk)) { nx = x; nz = z; o.vx *= .3f; o.vz *= .3f; } o.x = nx; o.z = nz; o.y += (g.Height(nx, nz) - o.y) * Mathf.Min(1, dt * 9); if (v > .25f) o.yaw += Bend(Mathf.Atan2(o.vx, o.vz) - o.yaw) * Mathf.Min(1, dt * 7);
+            float nx = x + o.vx * dt, nz = z + o.vz * dt; int nk = g.Raw(nx, nz); if (nk == 0 || nk >= 128 || want == 0 && !crossing && !ShibuyaGround.Pavement(nk)) { nx = x; nz = z; o.vx *= .3f; o.vz *= .3f; } o.x = nx; o.z = nz; o.y += (Under(nx, nz) - o.y) * Mathf.Min(1, dt * 9); if (v > .25f) o.yaw += Bend(Mathf.Atan2(o.vx, o.vz) - o.yaw) * Mathf.Min(1, dt * 7);
             Animate(o, dt, v); people.Hold(o.body, ShibuyaPeople.raining && o.body.brolly ? ShibuyaPeople.Umbrella : ShibuyaPeople.Busy(o.body) ? v > .3f ? ShibuyaPeople.Bag : 0 : o.habit == ShibuyaPeople.Call && v > .5f ? 0 : o.habit, dt); Glance(o, dt); people.Place(o.body, new Vector3(o.x, o.y, o.z), o.yaw, o.fade, eye);
         }
         Shops(false); foreach (var o in inside)

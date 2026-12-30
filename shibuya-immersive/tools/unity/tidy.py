@@ -80,3 +80,32 @@ f = os.path.join(plans, 'materials.json'); m = json.load(open(f)); w = next(x fo
 for x in m['materials']:
     if x['slot'] == 'Window_ShopPhoto': slot = x['slot']; x.clear(); x.update({**w, 'slot': slot})
 json.dump(m, open(f, 'w'), separators=(',', ':'))
+
+# recycling bins as they stand beside vending machines: three rounded cases with coloured mouths, labels, doors and a sloping lid
+f = os.path.join(props, 'SM_bin.smesh'); v, ix, parts = load(f)
+if len(ix) < 4000:
+    LOOK = dict(light=(.2310, .0005), dark=(.0474, .0005), black=(.0591, .0005), blue=(.2231, .0044), green=(.9341, .0005), red=(.4146, .0044), white=(.52, .0044)); V, I, base = [], [], 0
+    def put(p, n, t, look):
+        global base
+        p, n, t = np.array(p, 'f8'), np.broadcast_to(np.array(n, 'f8'), np.shape(p)), np.array(t).reshape(-1, 3); w = np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]]); t = np.where(((w * n[t].sum(1)).sum(1) < 0)[:, None], t[:, ::-1], t)
+        q = np.zeros(len(p), D); n = n / np.linalg.norm(n, axis=1, keepdims=True); s = np.cross(np.where(np.abs(n[:, 1:2]) < .9, [[0., 1, 0]], [[1., 0, 0]]), n); q['p'] = p; q['n'][:, :3] = n; q['t'] = np.c_[s / np.linalg.norm(s, axis=1, keepdims=True), np.ones(len(n))]; q['pal'] = LOOK[look]; V.append(q); I.append(t.ravel() + base); base += len(p)
+    def loop(hw, hd, r, k=6): return np.array([(sx * (hw - r) + r * np.cos(a), sz * (hd - r) + r * np.sin(a)) for sx, sz, a0 in ((1, 1, 0), (-1, 1, 1), (-1, -1, 2), (1, -1, 3)) for a in np.linspace(a0 * np.pi / 2, (a0 + 1) * np.pi / 2, k)])
+    def case(cx, hw, hd, r, rows, look, top=None):
+        """rounded upright case; rows: height, inset, and how much the front leans back"""
+        m = 24; P, N = [], []
+        for y, inset, lean in rows: o = loop(hw - inset, hd - inset, max(r - inset, .004)); c = loop(1, 1, .999); P.append(np.c_[o[:, 0] + cx, np.full(m, y) - lean * o[:, 1], o[:, 1]]); N.append(np.c_[c[:, 0], np.full(m, .9 if inset > .004 else 0), c[:, 1]])
+        put(np.concatenate(P), np.concatenate(N), [w for j in range(len(rows) - 1) for i in range(m) for e in [(i + 1) % m] for w in (j * m + i, j * m + e, j * m + m + e, j * m + i, j * m + m + e, j * m + m + i)], look); put(np.r_[P[-1], [P[-1].mean(0)]], [0, 1, .15], [w for i in range(m) for w in (i, (i + 1) % m, m)], top or look)
+    def disc(cx, cy, z, r0, r1, look, dz=0., k=28):
+        a = np.arange(k) * 2 * np.pi / k; o = np.c_[cx + r1 * np.cos(a), cy + r1 * np.sin(a), np.full(k, z)]
+        if r0 <= 0: put(np.r_[o, [[cx, cy, z]]], [0, 0, 1], [w for i in range(k) for w in (i, (i + 1) % k, k)], look); return
+        i_ = np.c_[cx + r0 * np.cos(a), cy + r0 * np.sin(a), np.full(k, z + dz)]; put(np.r_[o, i_], [0, 0, 1], [w for i in range(k) for e in [(i + 1) % k] for w in (i, e, e + k, i, e + k, i + k)], look)
+    def plate(x0, x1, y0, y1, z, look): put([(x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z)], [0, 0, 1], [0, 1, 2, 0, 2, 3], look)
+    case(0, .525, .195, .02, [(0, 0, 0), (.06, 0, 0)], 'black')
+    for c, tone in zip((-.355, 0, .355), ('blue', 'green', 'red')):
+        case(c, .172, .21, .03, [(.055, .012, 0), (.067, 0, 0), (.86, 0, 0)], 'light'); case(c, .175, .215, .032, [(.862, 0, .04), (.93, 0, .10), (.955, .008, .12), (.965, .03, .12)], 'dark')
+        disc(c, .70, .2115, .078, .108, tone); disc(c, .70, .2108, 0, .080, 'black'); disc(c, .70, .2125, .074, .080, 'dark', -.012); plate(c - .11, c + .11, .50, .565, .2113, 'white'); plate(c - .11, c + .11, .489, .5, .2114, tone); plate(c - .075, c + .035, .527, .54, .2118, 'dark'); plate(c - .075, c + .075, .512, .518, .2118, 'dark') # label with two lines
+        for a in ((c - .14, c + .14, .455, .459), (c - .14, c + .14, .095, .099), (c - .14, c - .136, .095, .459), (c + .136, c + .14, .095, .459)): plate(*a, .2112, 'black')
+        disc(c + .11, .29, .2116, 0, .012, 'dark', k=10)
+    V, I = np.concatenate(V), np.concatenate(I)
+    for k in 'pnt': V[k][:, [0, 2]] *= -1 # the fronts look along -Z like those of the old model
+    save(f, V, I, [('City_Solid', 0, len(I))]); print('recycling bins:', len(I) // 3, 'triangles')

@@ -39,13 +39,24 @@ float2 ArticleCell(float2 uv, float number, float4 sheet, float columns, float c
 }
 // rooms behind the windows: a ray into a box whose walls show one of 16 photographs. uv: one unit = one bay x one floor.
 // view: from the surface to the camera, x = +U, y = +V, z = out of the wall. Returns the place in the sheet; lit = 1 or nearly dark
-float2 WindowRoom(float2 uv, float3 view, out float blind, out float lit)
+float2 WindowRoom(float2 uv, float3 view, float px, out float blind, out float lit, out float4 plain)
 {
     float2 id = floor(uv), f = frac(uv), size = float2(2.4, 3.45); float depth = 4.2;
     float3 h = frac(sin(float3(dot(id, float2(12.9898, 78.233)), dot(id, float2(39.346, 11.135)), dot(id, float2(73.156, 52.235)))) * 43758.5453);
     float3 d = float3(-view.xy, max(view.z, 0.03)); float2 p = f * size, wall = lerp(p, size - p, step(0.0, d.xy)) / (abs(d.xy) + 0.0001);
-    float t = min(depth / d.z, min(wall.x, wall.y)), z = clamp(d.z * t, 0.0, depth), focal = depth * 0.82; float2 q = (p + d.xy * t) / size, c = float2(0.5, 0.46);
-    q = clamp(c + (q - c) * focal / (focal + z), 0.006, 0.994); float room = floor(h.x * 15.99); if (abs(room - floor(Hash(id - float2(1, 0)) * 15.99)) < 0.5 || abs(room - floor(Hash(id - float2(0, 1)) * 15.99)) < 0.5) room = fmod(room + 5.0, 16.0); if (h.y < 0.5) q.x = 1.0 - q.x; // no two alike side by side
+    float t = min(depth / d.z, min(wall.x, wall.y)), z = clamp(d.z * t, 0.0, depth); float2 q = (p + d.xy * t) / size;
+    plain = 0.0;
+    if (t * d.z < depth - 0.001) // not the wall at the back: a ceiling with lamps, plain side walls, a floor. The photograph would only be smeared over them
+    {
+        if (wall.y < wall.x)
+        {
+            if (d.y < 0.0) { float2 g = float2(abs(q.x * size.x - 1.2) - 0.55, abs(frac(z / 1.4) - 0.5) * 1.4 - 0.11); float soft = 0.01 + px * 2.0; plain = float4(lerp(float3(0.34, 0.33, 0.31), 2.6, lerp(saturate(0.5 - max(g.x, g.y) / soft), 0.072, smoothstep(0.1, 0.5, soft))), 1.0); }
+            else plain = float4(0.10, 0.09, 0.08, 1.0);
+        }
+        else plain = float4(float3(0.40, 0.385, 0.36) * (0.62 + 0.38 * smoothstep(1.0, 0.0, q.y)), 1.0);
+        plain.rgb *= 1.0 - 0.35 * z / depth;
+    }
+    q = clamp(plain.a > 0.0 ? float2(0.5, 0.5) : float2((q.x - 0.5) * 0.94 + 0.5, q.y * 0.94 + 0.03), 0.006, 0.994); float room = floor(h.x * 15.99); if (abs(room - floor(Hash(id - float2(1, 0)) * 15.99)) < 0.5 || abs(room - floor(Hash(id - float2(0, 1)) * 15.99)) < 0.5) room = fmod(room + 5.0, 16.0); if (h.y < 0.5) q.x = 1.0 - q.x; // no two alike side by side
     blind = h.y > 0.55 && f.y < (h.y - 0.55) * 1.6 ? lerp(1.0, 0.72, step(0.5, frac(f.y * 46.0))) : 0.0; lit = h.z > 0.45 ? 0.3 + 1.2 * frac(h.z * 11.0) : 0.05; // some offices are empty, and no two are equally bright
     return (float2(fmod(room, 4.0), floor(room / 4.0)) + q) / 4.0;
 }
@@ -118,8 +129,8 @@ void GetSurfaceAndBuiltinData(FragInputs input, float3 V, inout PositionInputs p
 #elif defined(_KIND_SIGN)
     float3 ink = TAKE(_BaseColorMap, uv).rgb; color = ink * 0.45; rough = 0.35; metal = 0.0; glow = ink * nits;
 #elif defined(_KIND_WINDOW)
-    float blind, lit; float3 v = normalize(float3(dot(V, normalize(T)), dot(V, normalize(B)), max(dot(V, N), 0.03))); float2 at = WindowRoom(uv, v, blind, lit); float lod = clamp(log2(max(length(input.positionRWS) * 0.18, 1.0)), 0.0, 5.0);
-    float3 room = blind > 0.0 ? float3(0.42, 0.41, 0.38) * blind : SAMPLE_TEXTURE2D_LOD(_BaseColorMap, sampler_trilinear_repeat_aniso8, Flip(at), lod).rgb; color = room * 0.12; rough = 0.04; metal = 0.0; glow = room * lit * nits;
+    float blind, lit; float3 v = normalize(float3(dot(V, normalize(T)), dot(V, normalize(B)), max(dot(V, N), 0.03))); float4 plain; float2 at = WindowRoom(uv, v, length(input.positionRWS) * 0.0012, blind, lit, plain); float lod = clamp(log2(max(length(input.positionRWS) * 0.18, 1.0)), 0.0, 5.0);
+    float3 room = blind > 0.0 ? float3(0.42, 0.41, 0.38) * blind : SAMPLE_TEXTURE2D_LOD(_BaseColorMap, sampler_trilinear_repeat_aniso8, Flip(at), plain.a > 0.0 ? 7.0 : lod).rgb; if (plain.a > 0.0 && blind == 0.0) { float grey = max(0.02, dot(room, float3(0.2126, 0.7152, 0.0722))); room = plain.rgb * lerp(1.0, room / grey, 0.45) * lerp(0.55, 1.0, saturate(grey * 2.5)); } color = room * 0.12; rough = 0.04; metal = 0.0; glow = room * lit * nits;
 #elif defined(_KIND_LEAF)
     float across = abs(uv.x - 0.5); color = color * (0.82 + 0.3 * smoothstep(0.42, 0.0, across)) + 0.03 * smoothstep(0.03, 0.0, across); color = max(0.0, lerp(dot(color, float3(0.2126, 0.7152, 0.0722)).xxx, color, 1.25)); rough = max(rough, 0.62); ao = 0.6;
 #else
