@@ -1,0 +1,82 @@
+"""Puts small things right in the exported kit: python -I tidy.py <Assets/Shibuya>. May be run again and again.
+Paint lies on the road instead of 2 cm above it, posts stand on the pavement and not beside it, things stand on their ground,
+single pieces of railing get their second post, and large windows show rooms with depth instead of one repeated photograph."""
+import json, os, struct, sys
+import numpy as np
+HOME = sys.argv[1]; D = np.dtype([('p', '<f4', 3), ('n', '<f2', 4), ('t', '<f2', 4), ('uv', '<f4', 2), ('pal', '<f2', 2)])
+def load(f):
+    b = open(f, 'rb').read(); _, nv, ni, wide, k = struct.unpack('<5I', b[4:24]); o = 48; parts = []
+    for _ in range(k): a, n, l = struct.unpack('<3I', b[o:o + 12]); parts.append((b[o + 12:o + 12 + l].decode(), a, n)); o += 12 + l
+    return np.frombuffer(b, D, nv, o).copy(), np.frombuffer(b, '<u4' if wide else '<u2', ni, o + nv * D.itemsize).astype('i8'), parts
+def save(f, v, ix, parts):
+    wide = len(v) > 65535
+    with open(f, 'wb') as w:
+        w.write(b'SMSH' + struct.pack('<5I6f', 1, len(v), len(ix), int(wide), len(parts), *v['p'].min(0), *v['p'].max(0)))
+        for s, a, n in parts: b = s.encode(); w.write(struct.pack('<3I', a, n, len(b)) + b)
+        w.write(v.tobytes()); w.write(ix.astype('<u4' if wide else '<u2').tobytes())
+city, props, plans = (os.path.join(HOME, *p) for p in (('Models', 'City'), ('Models', 'Props'), ('Layouts~',)))
+
+f = os.path.join(city, 'SM_City_ground.smesh'); v, ix, parts = load(f); road = min(v['p'][ix[a:a + n], 1].max() for s, a, n in parts if s == 'Ground_Asphalt')
+for s, a, n in parts:
+    if s.startswith('Ground_Paint'): v['p'][np.unique(ix[a:a + n]), 1] = road + .005
+save(f, v, ix, parts)
+
+T = np.concatenate([v['p'][ix[a:a + n]].reshape(-1, 3, 3).astype('f8') for _, a, n in parts]); K = np.concatenate([np.full(n // 3, k) for k, (_, a, n) in enumerate(parts)]); e, g = T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]; det = e[:, 0] * g[:, 2] - e[:, 2] * g[:, 0]; q = np.abs(det) > 1e-7; T, K, e, g, det = T[q], K[q], e[q], g[q], det[q]; lo, hi = T.min(1), T.max(1)
+def ground(x, z):
+    """height and material of what lies on top here"""
+    k = np.nonzero((lo[:, 0] <= x) & (hi[:, 0] >= x) & (lo[:, 2] <= z) & (hi[:, 2] >= z))[0]; a, b = x - T[k, 0, 0], z - T[k, 0, 2]; u, w = (a * g[k, 2] - b * g[k, 0]) / det[k], (e[k, 0] * b - e[k, 2] * a) / det[k]; m = (u > -1e-6) & (w > -1e-6) & (u + w < 1 + 1e-6)
+    if not m.any(): return None, ''
+    y = T[k[m], 0, 1] + u[m] * e[k[m], 1] + w[m] * g[k[m], 1]; i = y.argmax(); return float(y[i]), parts[K[k[m][i]]][0]
+RING = [(np.cos(t), np.sin(t)) for t in np.arange(8) * np.pi / 4]
+def paved(x, z, r): return all((ground(x + a * r, z + b * r)[1] or '').startswith(('Ground_Rect', 'Ground_Granite', 'Ground_Tact')) for a, b in [(0, 0)] + RING)
+def pavement(x, z, r, taken):
+    for far in np.arange(0, 4, .1):
+        for t in np.arange(0, 2 * np.pi, .5 if far < .5 else .2):
+            p = x + np.cos(t) * far, z + np.sin(t) * far
+            if paved(*p, r) and all(np.hypot(p[0] - a, p[1] - b) > .9 for a, b in taken): return p
+            if far == 0: break
+STAND = ('SM_bollard', 'SM_planter', 'SM_bin', 'SM_mailbox', 'SM_bike', 'SM_vend', 'SM_aboard', 'SM_pole', 'SM_lamp', 'SM_plamp', 'SM_cglamp', 'SM_ub', 'SM_guard', 'SM_cone')
+for name in ('center', 'all'):
+    f = os.path.join(plans, name + '.json'); d = json.load(open(f)); moved = lifted = gone = 0
+    for s in d['street']:
+        if not s['mesh'].startswith(STAND): continue
+        t, keep, taken = s['trs'], [], []
+        for i in range(s['count']):
+            p = t[i * 10:i * 10 + 10]
+            if s['mesh'] == 'SM_bollard':
+                q = (p[0], p[2]) if paved(p[0], p[2], .2) else pavement(p[0], p[2], .22, taken)
+                if q is None: gone += 1; continue
+                moved += abs(q[0] - p[0]) + abs(q[1] - p[2]) > .01; p[0], p[2] = round(q[0], 3), round(q[1], 3); taken.append(q)
+            y, on = ground(p[0], p[2])
+            if y is not None and abs(y - p[1]) < .25 and abs(y - p[1]) > .004: p[1] = round(y, 4); lifted += 1
+            keep += [(p, s['article'][i])]
+        s['trs'] = [c for p, _ in keep for c in p]; s['article'] = [a for _, a in keep]; s['count'] = len(keep)
+    json.dump(d, open(f, 'w'), separators=(',', ':')); print(f'{name}: {moved} posts moved to the pavement, {gone} left out, {lifted} things set on the ground')
+
+f = os.path.join(props, 'SM_guard.smesh'); v, ix, parts = load(f); tri = v['p'][ix].reshape(-1, 3, 3)
+if tri[..., 0].max() < 1.01 and len(parts) == 1:
+    post = tri[..., 0].max(1) < -.93; more = np.unique(ix.reshape(-1, 3)[post]); w = v[more].copy(); w['p'][:, 0] += 2; at = np.zeros(len(v), 'i8'); at[more] = np.arange(len(more)) + len(v)
+    if post.sum(): ix = np.concatenate([ix, at[ix.reshape(-1, 3)[post].ravel()]]); v = np.concatenate([v, w]); save(f, v, ix, [(parts[0][0], 0, len(ix))]); print(f'railing: second post, {post.sum()} triangles')
+
+n = 0
+for file in sorted(os.listdir(city)):
+    f = os.path.join(city, file); v, ix, parts = load(f)
+    for s, a, c in parts:
+        if s != 'Window_ShopPhoto': continue
+        t = ix[a:a + c].reshape(-1, 3)
+        if np.ptp(v['uv'][t], axis=1).max() > .3: continue # done before
+        own = np.unique(t); group = {i: i for i in own}
+        def root(i):
+            while group[i] != i: i = group[i]
+            return i
+        for x in t: group[root(x[1])] = root(x[0]); group[root(x[2])] = root(x[0])
+        for r in sorted({root(i) for i in own}):
+            k = np.array([i for i in own if root(i) == r]); u, w = v['uv'][k].T; p = v['p'][k]; wide = np.linalg.norm(p[u.argmax(), [0, 2]] - p[u.argmin(), [0, 2]]); high = np.ptp(p[:, 1]); bays, floors = max(1, round(wide / 2.4)), max(1, round(high / 3.45)); n += 1
+            # V points down, as on all other windows
+            v['uv'][k, 0] = (u - u.min()) / max(np.ptp(u), 1e-6) * bays + n * 5; v['uv'][k, 1] = (p[:, 1] - p[:, 1].min()) / max(high, 1e-6) * -floors - n % 7
+    if any(s == 'Window_ShopPhoto' for s, *_ in parts): save(f, v, ix, parts)
+print(n, 'large windows with rooms')
+f = os.path.join(plans, 'materials.json'); m = json.load(open(f)); w = next(x for x in m['materials'] if x['slot'] == 'Window')
+for x in m['materials']:
+    if x['slot'] == 'Window_ShopPhoto': slot = x['slot']; x.clear(); x.update({**w, 'slot': slot})
+json.dump(m, open(f, 'w'), separators=(',', ':'))
