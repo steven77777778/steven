@@ -14,6 +14,8 @@ Everything runs on that computer. Built: the heart of the city (`build heart`: 3
 | day, rain | 82 / 75 | 67 % |
 | night, rain | 70 / 61 | 66 % |
 
+Measured with nothing else open. With a video playing in Chrome and the moving wallpaper: 69 / 62, 70 / 58, 70 / 62, 67 / 59; the game before the last additions (passengers, ten more cars, food) reached the same 69 under these conditions. Look at `nvidia-smi pmon -c 1 -s u` before comparing two measurements.
+
 Never tell a frame rate that `-bench` did not measure.
 
 ## Orders
@@ -28,7 +30,7 @@ Never tell a frame rate that `-bench` did not measure.
 | `build heart` (`center`, `all`) | makes a **new** scene: `light` and `reflections` have to follow |
 | `light [quick] [day or night]` | bakes bounced light, 208 s |
 | `reflections` | draws and stores the surroundings of every shop and road by day, night and rain, 110 s |
-| `look` | light, colours, exposure; also the number of people. Cheap: 1 to 6 s |
+| `look` | light, colours, exposure; also the number of people and cars. Cheap: 1 to 6 s |
 | `time day` / `time night`, `rain` | time of day of the scene |
 | `pictures <views>` | `gate street plaza crossing road above shop:<name> faces:<n> bodies:<n> cars:<0-2> at:x,y,z,x,y,z`. `@20` after a view: second of the signals (people walk from 52 to 75, at 20 they wait) |
 | `try <name> Bloom.intensity=.1 ...` | other values for the next pictures only; the files begin with that name |
@@ -42,7 +44,7 @@ Editor open instead: write the line to `ShibuyaWork/do.txt` and wait for `Shibuy
 
 The game: `-bench <file> [-seconds n] [-day]`, `-each <file>` (every shop and street once), `-listen <file.wav>` (records 80 s of sound), `-logFile <file>`.
 
-Files from the public repository: `bash get.sh <commit> <file> ...`, `bash people.sh <commit> [people] [textures] [nav] [cars]`, `... tidy` (puts small things of the city right, may run twice), `... train`.
+Files from the public repository: `bash get.sh <commit> <file> ...`, `bash people.sh <commit> [people] [textures] [nav] [cars]`, `... tidy` (puts small things of the city right, food and signs of the shops, may run twice), `... train` (after `people`: the passengers are made from them; then the step `cars`).
 
 "No valid Unity Editor license found" or only "Unity closed": the Unity Hub has to be running, for example after a restart of the computer.
 
@@ -54,6 +56,7 @@ Files from the public repository: `bash get.sh <commit> <file> ...`, `bash peopl
 - People: `ShibuyaPeople` (bodies, captured movement, Burst), `ShibuyaCrowd` (who goes where, kerbs, signals, staff), `ShibuyaCarry` (bags, phones, umbrellas), `ShibuyaTouch` (soft shade under feet and wheels). The distance to the road comes from `ground.bytes`.
 - Movements are mixed joint by joint from the hips outwards (`Bend`). Mixing every bone on its own tears hands apart.
 - Cars: `ShibuyaTraffic`, `ShibuyaFleet`, `ShibuyaSignals`. Train: `ShibuyaTrain`, 11 coaches, waits 18 to 42 s.
+- Pictures of rice balls, sandwiches, lunch boxes, posters and signs: `tools/unity/fresh.py`, drawn here, stored in `Textures/T_Shop{Fresh,Poster,Header}_BC.jpg`; `tidy.py` makes their models. Materials are chosen by `Layouts~/models.json`, not by the names in the model: `tidy.py` keeps that list up to date.
 - Sound: `ShibuyaSound`, 22 files made by `tools/unity/sound.py`.
 - Windows of upper floors show a room that exists only in the shader (`WindowRoom`).
 - Glow is in cd/m2 (table `Glow` in `ShibuyaSetup.cs`), lamps in lumen, sun 95,000 lux.
@@ -71,8 +74,8 @@ Files from the public repository: `bash get.sh <commit> <file> ...`, `bash peopl
 In the public repository, `shibuya-immersive/tools/unity/`: `scripts/` compiles all C# against Unity's public sources (editor and `player`), `test_shader.py` compiles the shader variants with Microsoft's compiler, `check_kit.py` looks at triangles and places. Changed tools have to be in that folder, not only on the computer.
 
 ## Not good yet
-- Rice balls and sandwiches are plain white; some end panels in the drugstore are empty.
-- Nobody sits in the train. Little traffic.
+- Lunch boxes and the food in restaurants are simple shapes.
+- The passengers of the train do not move.
 - Large office fronts look grey at night.
 - Faces are fine from 1.5 m, not in close-ups.
 - Only the heart of the city is built. `build all` (514 shops) was never tried in full with light and reflections.
