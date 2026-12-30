@@ -15,7 +15,7 @@ using UnityEngine;
 [InitializeOnLoad]
 public static partial class Shibuya
 {
-    public const string Root = "Assets/Shibuya", Made = Root + "/Generated", Work = "ShibuyaWork", Help = "setup | materials | people | cars | build heart|center|all | light | time day|night [rain] | quality play|photo | pictures [gate street plaza above shop:<name> ...] | check | memory | without [probes gi ssr ao clouds bounce lamps] | try [name Component.field=value ...] | player | wait <seconds>";
+    public const string Root = "Assets/Shibuya", Made = Root + "/Generated", Work = "ShibuyaWork", Help = "setup | materials | people | cars | build heart|center|all | light | time day|night [rain] | quality play|photo | pictures [gate street plaza above shop:<name> ...] | check | memory | without [probes gi ssr ao clouds bounce lamps] | try [name Component.field=value ...] | player [dev] | slow <file.raw> | wait <seconds>";
     static readonly Stack<IEnumerator> stack = new Stack<IEnumerator>(); static string running = ""; static Action<bool> finished; static double began;
     static string DoingFile => Work + "/doing.txt";
 
@@ -52,7 +52,7 @@ public static partial class Shibuya
         switch (w[0])
         {
             case "setup": return Setup(); case "materials": return Materials(); case "people": return People(); case "cars": return Cars(); case "build": return Build(a == "" ? "heart" : a); case "light": return Light(w.Contains("quick"), w.Contains("day") ? new[] { false } : w.Contains("night") ? new[] { true } : new[] { false, true });
-            case "time": return Now(() => Time(a, w.Contains("rain"))); case "quality": return Now(() => Quality(a)); case "pictures": return Pictures(w.Skip(1).ToArray()); case "check": return Now(Check); case "baker": return Now(Baker); case "reflections": return Reflections(a == "" ? 9999 : int.Parse(a)); case "memory": return Now(Memory); case "probes": return Probes(a); case "look": return Now(Look); case "try": return Now(() => { tries = w.Skip(1).ToArray(); }); case "without": return Now(() => { without = w.Skip(1).ToArray(); }); case "player": return Now(Player); case "wait": return Wait(double.Parse(a, System.Globalization.CultureInfo.InvariantCulture));
+            case "time": return Now(() => Time(a, w.Contains("rain"))); case "quality": return Now(() => Quality(a)); case "pictures": return Pictures(w.Skip(1).ToArray()); case "check": return Now(Check); case "baker": return Now(Baker); case "reflections": return Reflections(a == "" ? 9999 : int.Parse(a)); case "memory": return Now(Memory); case "probes": return Probes(a); case "look": return Now(Look); case "try": return Now(() => { tries = w.Skip(1).ToArray(); }); case "without": return Now(() => { without = w.Skip(1).ToArray(); }); case "player": return Now(() => Player(a == "dev")); case "slow": return Now(() => Slow(a)); case "wait": return Wait(double.Parse(a, System.Globalization.CultureInfo.InvariantCulture));
             default: throw new Exception($"no such step: {w[0]}. Steps: {Help}");
         }
     }

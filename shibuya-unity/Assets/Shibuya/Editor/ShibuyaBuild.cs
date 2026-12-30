@@ -312,9 +312,26 @@ public static partial class Shibuya
         var c = File.Exists(SceneFile) ? City() : null; string text = $"{models.Length} models, {triangles:N0} triangles, {(c ? $"{c.shops.Length} shops, {c.shops.Sum(s => s.stock.Count):N0} articles" : "no scene yet")}, DLSS on this card: {(HDDynamicResolutionPlatformCapabilities.DLSSDetected ? "yes" : "no")}\n" + (wrong.Count == 0 ? "all good\n" : $"{wrong.Count} problems\n" + string.Join("\n", wrong) + "\n"); File.WriteAllText(Work + "/check.txt", text); Log(text.Trim()); if (wrong.Count > 0) throw new Exception($"{wrong.Count} problems, see {Work}/check.txt");
     }
 
-    static void Player()
+    /// <summary>player: the game. player dev: the same game that also records what the graphics card has to prepare (-states file) and what takes how long (-profiler-log-file file); its states go into the game</summary>
+    static void Player(bool dev)
     {
-        City(); Quality("play"); PlayerSettings.enableFrameTimingStats = true; PlayerSettings.fullScreenMode = FullScreenMode.FullScreenWindow; var r = BuildPipeline.BuildPlayer(new BuildPlayerOptions { scenes = new[] { SceneFile }, locationPathName = Work + "/Game/Shibuya.exe", target = BuildTarget.StandaloneWindows64 });
-        if (r.summary.result != BuildResult.Succeeded) throw new Exception($"the game was not made: {r.summary.totalErrors} errors, see the Unity log"); Log($"game: {Work}/Game/Shibuya.exe, {r.summary.totalSize / 1048576} MB");
+        City(); Quality("play"); PlayerSettings.enableFrameTimingStats = true; PlayerSettings.fullScreenMode = FullScreenMode.FullScreenWindow; var to = Work + (dev ? "/Dev" : "/Game"); var r = BuildPipeline.BuildPlayer(new BuildPlayerOptions { scenes = new[] { SceneFile }, locationPathName = to + "/Shibuya.exe", target = BuildTarget.StandaloneWindows64, options = dev ? BuildOptions.Development : BuildOptions.None });
+        if (r.summary.result != BuildResult.Succeeded) throw new Exception($"the game was not made: {r.summary.totalErrors} errors, see the Unity log"); var states = Work + "/Shibuya.graphicsstate"; if (!dev && File.Exists(states)) File.Copy(states, to + "/Shibuya.graphicsstate", true); Log($"game: {to}/Shibuya.exe, {r.summary.totalSize / 1048576} MB{(dev || !File.Exists(states) ? "" : ", with prepared states")}");
+    }
+
+    /// <summary>slow file.raw: reads a recording of the development game and tells what the longest pictures were spent on</summary>
+    static void Slow(string file)
+    {
+        typeof(UnityEditorInternal.ProfilerDriver).GetMethod("SetMaxFrameHistoryLength", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public)?.Invoke(null, new object[] { 4000 }); if (!UnityEditorInternal.ProfilerDriver.LoadProfile(file, false)) throw new Exception("cannot read " + file); int a = UnityEditorInternal.ProfilerDriver.firstFrameIndex, z = UnityEditorInternal.ProfilerDriver.lastFrameIndex; var times = new List<(int f, float ms)>(); for (int f = a; f <= z; f++) using (var v = UnityEditorInternal.ProfilerDriver.GetRawFrameDataView(f, 0)) if (v.valid) times.Add((f, v.frameTimeMs));
+        var text = new System.Text.StringBuilder($"{file}: pictures {a} to {z}, middle {times.OrderBy(t => t.ms).ElementAt(times.Count / 2).ms:0.0} ms"); double from = 0; using (var v = UnityEditorInternal.ProfilerDriver.GetRawFrameDataView(times[0].f, 0)) from = v.frameStartTimeMs;
+        foreach (var (f, ms) in times.OrderByDescending(t => t.ms).Take(12).OrderBy(t => t.f))
+            for (int th = 0; th < 80; th++)
+                using (var v = UnityEditorInternal.ProfilerDriver.GetRawFrameDataView(f, th))
+                {
+                    if (!v.valid) break; if (th == 0) text.Append($"\n  picture {f} at {(v.frameStartTimeMs - from) / 1000:0.0} s: {ms:0} ms"); var own = new Dictionary<string, float>(); int n = v.sampleCount, at = 0;
+                    float Walk() { int i = at++; float whole = v.GetSampleTimeMs(i), inner = 0; for (int c = v.GetSampleChildrenCount(i); c > 0; c--) inner += Walk(); if (i > 0) { var name = v.GetSampleName(i); own.TryGetValue(name, out var was); own[name] = was + whole - inner; } return whole; }
+                    while (at < n) Walk(); var top = own.Where(o => o.Value > 2 && !o.Key.StartsWith("Idle")).OrderByDescending(o => o.Value).Take(7).Select(o => $"{o.Key} {o.Value:0.0}").ToArray(); if (top.Length > 0) text.Append($"\n      {v.threadGroupName} {v.threadName}: {string.Join(", ", top)}");
+                }
+        Log(text.ToString());
     }
 }
