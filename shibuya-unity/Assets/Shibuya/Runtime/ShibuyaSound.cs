@@ -4,7 +4,7 @@ using UnityEngine;
 /// <summary>What the city sounds like: traffic, voices, rain, the birds of the crossing, trains, cars that pass, steps. Everything is computed by tools/unity/sound.py, nothing is recorded. M switches it off.</summary>
 public class ShibuyaSound : MonoBehaviour
 {
-    public AudioClip city, crowd, rain, tyres, engine, train, indoors, piyo, kakko, door; public AudioClip[] steps = new AudioClip[0], splashes = new AudioClip[0]; public ShibuyaCity place; public ShibuyaTrain line; public ShibuyaTraffic traffic; [Range(0, 1)] public float volume = .8f;
+    public AudioClip city, crowd, rain, tyres, engine, train, indoors, piyo, kakko, door; public AudioClip[] steps = new AudioClip[0], splashes = new AudioClip[0]; public ShibuyaCity place; public ShibuyaTrain line; public ShibuyaTraffic traffic; [Range(0, 1)] public float volume = 1;
     class Layer { public AudioSource source; public AudioLowPassFilter filter; public float want; }
     Layer town, voices, wet, room, wheels; AudioSource once, west, east; AudioSource[] roll = new AudioSource[0], motor = new AudioSource[0]; int[] whose; float shut, covered, call, inside; bool other, silent, off; static ShibuyaSound here;
 
@@ -43,6 +43,6 @@ public class ShibuyaSound : MonoBehaviour
     /// <summary>a step of the visitor</summary>
     public static void Step(float hard)
     {
-        var s = here; if (!s || s.silent || !s.once || s.steps.Length == 0) return; bool puddles = s.place && s.place.rain && s.covered < .5f && s.splashes.Length > 0; var set = puddles ? s.splashes : s.steps; s.once.pitch = 1; s.once.PlayOneShot(set[UnityEngine.Random.Range(0, set.Length)], (puddles ? .16f : .13f) * hard * UnityEngine.Random.Range(.8f, 1.1f));
+        var s = here; if (!s || s.silent || !s.once || s.steps.Length == 0) return; bool puddles = s.place && s.place.rain && s.covered < .5f && s.splashes.Length > 0; var set = puddles ? s.splashes : s.steps; s.once.pitch = 1; s.once.PlayOneShot(set[UnityEngine.Random.Range(0, set.Length)], (puddles ? .34f : .32f) * hard * UnityEngine.Random.Range(.8f, 1.1f));
     }
 }
