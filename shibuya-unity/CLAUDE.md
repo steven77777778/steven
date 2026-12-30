@@ -1,55 +1,80 @@
 # Shibuya in Unity 6.7 (HDRP)
 
-A walkable Shibuya with real shop interiors, for one person with **no programming experience**. Answer in Traditional Chinese, short, no jargon. The goal is a realistic look; show pictures at every step and say plainly what is not good yet.
+A walkable Shibuya with real shop interiors, people, cars, a train and sound, for one person with **no programming experience**. Answer in Traditional Chinese, short, no jargon. The goal is a realistic look; look at every picture yourself and say plainly what is not good yet.
 
-Computer: i5-14400, 16 GB DDR4-2666, RTX 2060 6 GB, Windows. Memory is the tightest limit: one Unity at a time, close browsers before imports and bakes.
+Computer: i5-14400, 16 GB DDR4-2666, RTX 2060 6 GB, 2560x1440, Windows 11, Unity 6000.7.1f1, HDRP 17.7.0. Memory is the tightest limit: one Unity at a time, browsers closed before imports and bakes.
 
-## State
-Scripts were compiled against Unity's public sources (6000.7.1f1, HDRP 17.7.0) and the shader with DXC. **Nothing has run in a real Unity yet.** Expect to fix small things in the first run. Do not claim a frame rate before `-bench` measured it.
+## State (30 December 2026)
+Everything runs on that computer. Built: the heart of the city (`build heart`: 367 pieces, 165 shops, about 87,000 articles), 240 people, cars, the train, day, night and rain. Measured with `-bench` in the finished game, average / slowest 1 %:
+
+| | frames per second | drawn at |
+|---|---|---|
+| day | 75 / 64 | DLSS from 67 % |
+| night | 78 / 69 | 67 % |
+| day, rain | 82 / 75 | 67 % |
+| night, rain | 70 / 61 | 66 % |
+
+Never tell a frame rate that `-bench` did not measure.
 
 ## Orders
-All steps are words, `;` between them (see `Assets/Shibuya/Editor/Shibuya.cs`):
+`run.sh` starts Unity without a window, waits up to 9 minutes and prints the log; without words it goes on waiting. Close the editor first.
 
-    setup | materials | build center|all | light | time day|night [rain] | quality play|photo | pictures [gate street plaza above shop:<name> at:x,y,z,x,y,z] | check | player | wait <s>
+    bash run.sh "look; time night; pictures gate street shop:konbini"
 
-Editor closed (PowerShell, from the project folder; no `-quit`, no `-nographics`). Exit code 0 = good:
+| step | what it does |
+|---|---|
+| `setup` | project settings, shaders, all imports; start Unity again afterwards |
+| `materials`, `people`, `cars` | materials and data of each group; needed after changes in `Shaders/` |
+| `build heart` (`center`, `all`) | makes a **new** scene: `light` and `reflections` have to follow |
+| `light [quick] [day or night]` | bakes bounced light, 208 s |
+| `reflections` | draws and stores the surroundings of every shop and road by day, night and rain, 110 s |
+| `look` | light, colours, exposure; also the number of people. Cheap: 1 to 6 s |
+| `time day` / `time night`, `rain` | time of day of the scene |
+| `pictures <views>` | `gate street plaza crossing road above shop:<name> faces:<n> bodies:<n> cars:<0-2> at:x,y,z,x,y,z`. `@20` after a view: second of the signals (people walk from 52 to 75, at 20 they wait) |
+| `try <name> Bloom.intensity=.1 ...` | other values for the next pictures only; the files begin with that name |
+| `without spec gi ao fog ssr lamps ...` | leaves effects out of the next pictures |
+| `player [dev]` | makes `ShibuyaWork/Game/Shibuya.exe` |
+| `check baker memory probes slow deform` | for finding faults |
 
-    $u = (Get-ChildItem "C:\Program Files\Unity\Hub\Editor\6000.7*\Editor\Unity.exe")[-1].FullName
-    Start-Process $u -Wait -ArgumentList '-batchmode','-projectPath','.','-accept-apiupdate','-executeMethod','Shibuya.Batch','-do','"setup"','-logFile','ShibuyaWork\unity.log'
+Pictures: `ShibuyaWork/<name>_<view>_<day or night>[_rain].png`. Log: `ShibuyaWork/log.txt`, Unity's own `ShibuyaWork/unity.log`. **Read warnings that repeat in `unity.log`**; one of them had explained wrong reflections in many shops for days.
 
-Only one Unity can have the project open: close the editor before a `-batchmode` run.
+Editor open instead: write the line to `ShibuyaWork/do.txt` and wait for `ShibuyaWork/done.txt`.
 
-Editor open: write the line to `ShibuyaWork\do.txt`, wait for `ShibuyaWork\done.txt`. Results: `ShibuyaWork\log.txt`, `check.txt`, `*.png`. Look at every picture yourself before showing it.
+The game: `-bench <file> [-seconds n] [-day]`, `-each <file>` (every shop and street once), `-listen <file.wav>` (records 80 s of sound), `-logFile <file>`.
 
-Unity's own command line comes with the Hub: `unity editors -i`, `unity install lts`, `unity open .`, `unity doctor`. With `unity auth login` (the person signs in) and `unity pipeline install` it can also steer an open editor (`unity command`). Optional here, `do.txt` needs neither. Docs: https://docs.unity.com/en-us/unity-cli/llms.txt
+Files from the public repository: `bash get.sh <commit> <file> ...`, `bash people.sh <commit> [people] [textures] [nav] [cars]`, `... tidy` (puts small things of the city right, may run twice), `... train`.
 
-## First run
-1. Free disk, driver, `nvidia-smi`, page file. Unity version: any 6000.7; if it differs from `ProjectSettings/ProjectVersion.txt`, that is fine.
-2. `setup` (first import, long). Start Unity again afterwards: Direct3D 12 and keyboard input need it.
-3. `build center; time day; check; pictures`, then `time night; pictures`.
-4. `light` (bakes day and night as two APV scenarios), pictures again.
-5. `player`, then `ShibuyaWork\Game\Shibuya.exe -bench C:\...\bench.txt` (walks 80 s, writes fps by day and night).
+"No valid Unity Editor license found" or only "Unity closed": the Unity Hub has to be running, for example after a restart of the computer.
 
 ## How it fits together
-- `Models/**/*.smesh`: own format, read by `ShibuyaImport.cs`. Metres, Y up. Texture V points **down**; the shader flips it. UV3 is the palette texel. Never re-export by hand; the converter is `shibuya-immersive/tools/unity/export.py` in the repository.
+- `Models/**/*.smesh`: own format, `ShibuyaImport.cs`. Metres, Y up. Texture V points **down**; the shader flips it. UV3 is the palette texel. Made by `shibuya-immersive/tools/unity/export.py`.
 - `Layouts~/*.json`: where everything stands. Unity ignores the folder on purpose.
-- `Generated/`: made by `setup` out of the installed HDRP's own Lit shader. Do not edit; change `Shaders/ShibuyaData.hlsl` or `Editor/ShibuyaShaderText.cs`, then run `setup`.
-- Goods are not saved in the scene. `ShibuyaStock` makes them within 42 m; the number of an article goes through `Renderer.SetShaderUserValue`.
-- `_ShibuyaNight`, `_ShibuyaWet` are global shader values set by `ShibuyaCity`.
-- Glow is in cd/m2 (table `Glow` in `ShibuyaSetup.cs`), lamps in lumen, sun 90,000 lux.
+- `Generated/`: made by the steps. Do not edit. The shaders there are HDRP's own Lit with `Shaders/ShibuyaData.hlsl`, `ShibuyaPeople.hlsl`, `ShibuyaCar.hlsl` put in by `Editor/ShibuyaShaderText.cs`.
+- Goods are not in the scene. `ShibuyaStock` and `ShibuyaShelves` fill the shelves within 42 m; the number of an article goes through `Renderer.SetShaderUserValue`.
+- People: `ShibuyaPeople` (bodies, captured movement, Burst), `ShibuyaCrowd` (who goes where, kerbs, signals, staff), `ShibuyaCarry` (bags, phones, umbrellas), `ShibuyaTouch` (soft shade under feet and wheels). The distance to the road comes from `ground.bytes`.
+- Movements are mixed joint by joint from the hips outwards (`Bend`). Mixing every bone on its own tears hands apart.
+- Cars: `ShibuyaTraffic`, `ShibuyaFleet`, `ShibuyaSignals`. Train: `ShibuyaTrain`, 11 coaches, waits 18 to 42 s.
+- Sound: `ShibuyaSound`, 22 files made by `tools/unity/sound.py`.
+- Windows of upper floors show a room that exists only in the shader (`WindowRoom`).
+- Glow is in cd/m2 (table `Glow` in `ShibuyaSetup.cs`), lamps in lumen, sun 95,000 lux.
 
-## Watch in the first run
-- APV bake: meshes have no lightmap UVs, so bounced colour may be wrong. If indoor walls stay black after `light`, look at the albedo the baker sees first.
-- `HDRenderPipelineGlobalSettings.Ensure` is called by reflection. If that fails: Window > Rendering > HDRP Wizard > Fix All.
-- `-batchmode` pictures: 90 rendered frames per view for GI and reflections to settle. Grain or ghosts: raise it.
-- GPU Resident Drawer and article numbers: check that packets differ in play mode as in the editor.
-- Memory over 14 GB while importing: Preferences > Asset Pipeline > fewer import workers.
+## Learned the hard way
+- Light bake: 32-bit normals and UVs, or everything stays black. Another cell layout: clear and delete `Probes*.bytes`. `probeVolumeMemoryBudget` medium: the small one leaves parts of the city without bounced light.
+- Reflections: the atlas has to hold all of one time of day (8192x4096), otherwise 35 ms per picture. At most 128 in view; switch off **both** `HDAdditionalReflectionData` and `ReflectionProbe` (`ShibuyaCity.Use`). A shop above the limit mirrors the sky: white haze, black things look white. The game filters one stored reflection per picture (`ShibuyaStored`).
+- Rough surfaces mirror less than HDRP assumes (`specularOcclusion` in `ShibuyaData.hlsl` and `ShibuyaPeople.hlsl`). `MicroShadowing` reads the same value and must stay off, or the sun disappears.
+- Samplers: the surface shader has its own (`sampler_trilinear_repeat_aniso8`). Borrowing the one of the colour map fails in the passes for depth and motion, which have no colour.
+- A shader error during `player` is remembered in `Library`: `materials` fails until the shader changes.
+- Unity compiles C# 9: no `ref` locals inside step functions with `yield`.
+- The lamps of a shop draw their shadows once, when the goods are complete.
 
-## Next, in this order, with pictures each time
-1. Light: exposure by day and night, shop interiors, reflections in glass and wet ground.
-2. Façades and ground: depth (parallax or geometry), dirt, decals, edges that are not perfectly sharp; leaves that let light through.
-3. People: Japanese crowd, varied clothes, walking animation. `staff` positions are in the layouts, streets in `path`.
-4. Cars of real Japanese types, traffic lights.
-5. Sound, rain drops, steam, the whole city (`build all`) with loading by distance.
+## Checks without Unity
+In the public repository, `shibuya-immersive/tools/unity/`: `scripts/` compiles all C# against Unity's public sources (editor and `player`), `test_shader.py` compiles the shader variants with Microsoft's compiler, `check_kit.py` looks at triangles and places. Changed tools have to be in that folder, not only on the computer.
+
+## Not good yet
+- Rice balls and sandwiches are plain white; some end panels in the drugstore are empty.
+- Nobody sits in the train. Little traffic.
+- Large office fronts look grey at night.
+- Faces are fine from 1.5 m, not in close-ups.
+- Only the heart of the city is built. `build all` (514 shops) was never tried in full with light and reflections.
 
 Large new downloads or paid assets: ask first, with size and price.

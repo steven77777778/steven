@@ -15,7 +15,7 @@ using UnityEngine;
 [InitializeOnLoad]
 public static partial class Shibuya
 {
-    public const string Root = "Assets/Shibuya", Made = Root + "/Generated", Work = "ShibuyaWork", Help = "setup | materials | people | cars | build heart|center|all | light | time day|night [rain] | quality play|photo | pictures [gate street plaza above shop:<name> ...] | check | memory | without [probes gi ssr ao clouds bounce lamps] | try [name Component.field=value ...] | player [dev] | slow <file.raw> | wait <seconds>";
+    public const string Root = "Assets/Shibuya", Made = Root + "/Generated", Work = "ShibuyaWork", Help = "setup | materials | people | cars | build heart|center|all | light | reflections | look | time day|night [rain] | quality play|photo | pictures [gate street plaza crossing road above shop:<name> ...] | check | memory | without [probes gi ssr spec ao fog clouds bounce lamps] | try [name Component.field=value ...] | player [dev] | slow <file.raw> | wait <seconds>";
     static readonly Stack<IEnumerator> stack = new Stack<IEnumerator>(); static string running = ""; static Action<bool> finished; static double began;
     static string DoingFile => Work + "/doing.txt";
 
@@ -68,8 +68,8 @@ public static partial class Shibuya
 
     const string M = "Shibuya/";
     [MenuItem(M + "1 Set up project", priority = 1)] static void M1() => Start("setup");
-    [MenuItem(M + "2 Build city centre", priority = 2)] static void M2() => Start("build center; time day; check");
-    [MenuItem(M + "2 Build whole city", priority = 3)] static void M3() => Start("build all; time day; check");
+    [MenuItem(M + "2 Build city centre", priority = 2)] static void M2() => Start("build heart; light; reflections; look; time day; check");
+    [MenuItem(M + "2 Build whole city", priority = 3)] static void M3() => Start("build all; light; reflections; look; time day; check");
     [MenuItem(M + "3 Bake light", priority = 4)] static void M4() => Start("light");
     [MenuItem(M + "Day", priority = 20)] static void M5() => Start("time day");
     [MenuItem(M + "Night", priority = 21)] static void M6() => Start("time night");
