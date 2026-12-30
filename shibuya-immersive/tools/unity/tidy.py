@@ -163,3 +163,11 @@ if os.path.exists(os.path.join(HOME, 'Textures', 'T_ShopFresh_BC.jpg')):
                 if g['mesh'] == 'SM_item_gondola': g['article'] = [(s['index'] * 5 + i) % 6 for i in range(g['count'])]
         json.dump(m, open(f, 'w'), separators=(',', ':'))
     print('food: rice balls, sandwiches and lunch boxes with their own pictures')
+
+# the list of the models says what the files hold now
+f = os.path.join(plans, 'models.json'); m = json.load(open(f)); files = {n[:-6]: os.path.join(r, n) for r, _, l in os.walk(os.path.join(HOME, 'Models')) for n in l if n.endswith('.smesh')}; new = 0
+for x in m['models']:
+    if x['name'] not in files: continue
+    with open(files[x['name']], 'rb') as h: _, _, ni, _, k = struct.unpack('<5I', h.read(24)[4:]); box = struct.unpack('<6f', h.read(24)); slots = [h.read(struct.unpack('<3I', h.read(12))[2]).decode() for _ in range(k)]
+    if slots != x['slots'] or ni // 3 != x['triangles']: new += 1; x.update(slots=slots, triangles=ni // 3, min=[round(v, 4) for v in box[:3]], max=[round(v, 4) for v in box[3:]])
+json.dump(m, open(f, 'w'), separators=(',', ':')); print(f'{new} models changed in the list')
