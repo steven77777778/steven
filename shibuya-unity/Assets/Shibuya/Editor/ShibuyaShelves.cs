@@ -17,6 +17,7 @@ public static partial class Shibuya
         ["SM_item_wallshelf"] = (.36f, .43f, new[] { .15f, .49f, .82f, 1.13f, 1.44f, 1.75f }), ["SM_item_gondola"] = (.40f, .43f, new[] { .15f, .47f, .78f, 1.08f }), ["SM_item_fridge"] = (.61f, .325f, new[] { .15f, .48f, .81f, 1.14f, 1.47f }), ["SM_item_chiller"] = (.70f, .41f, new[] { .33f, .69f, 1.01f, 1.31f, 1.59f })
     };
     static readonly HashSet<string> Packed = new HashSet<string>("bag boxS boxM boxL boxF bread can pet cup cupw jar onigiri sand bento pump tubec cosm1 cosm2 cosm3 cosm4 cosm6 serum shamp lip".Split(' ').Select(n => "SM_item_" + n));
+    static readonly HashSet<string> Racked = new HashSet<string> { "SM_item_onigiri", "SM_item_sand" }, Piled = new HashSet<string> { "SM_item_bento", "SM_item_bread" };
     class Good { public string mesh; public V3 p, s, at, size, low; public Quaternion q; public int article, rows = 1, level = -1; public bool upright; public Good Copy() => (Good)MemberwiseClone(); }
 
     /// <summary>the articles of a shop with the holes filled. Names of several in a row: mesh#number</summary>
@@ -46,9 +47,17 @@ public static partial class Shibuya
                 inside.AddRange(more); goods.AddRange(more); added += more.Count;
                 foreach (var o in inside)
                 {
-                    if (!o.upright || !Packed.Contains(o.mesh)) continue; var m = MeshOf(o.mesh); long tris = 0; for (int j = 0; j < m.subMeshCount; j++) tris += m.GetIndexCount(j, 0) / 3; int most = (int)Mathf.Clamp(1100 / Mathf.Max(tris, 1), 1, 5); if (most < 2 || m.vertexCount > 1500) continue;
+                    if (!o.upright || !Packed.Contains(o.mesh)) continue; var m = MeshOf(o.mesh); long tris = 0; for (int j = 0; j < m.subMeshCount; j++) tris += m.GetIndexCount(j, 0) / 3; bool rack = Racked.Contains(o.mesh) && g.mesh == "SM_item_chiller"; int most = (int)Mathf.Clamp((rack ? 2600 : 1100) / Mathf.Max(tris, 1), 1, rack ? 9 : 5); if (most < 2 || m.vertexCount > 1500) continue;
                     float end = o.at.z + o.low.z + o.size.z, free = back - end; foreach (var b in inside) if (b != o && b.at.z > o.at.z + .012f && Mathf.Abs(b.at.y - o.at.y) < .05f && Mathf.Abs(b.at.x - o.at.x) < (b.size.x + o.size.x) * .42f) free = Mathf.Min(free, b.at.z + b.low.z - end); o.rows = Mathf.Clamp(1 + Mathf.FloorToInt(free / (o.size.z * 1.05f)), 1, most);
                 }
+                // low things do not leave half of a shelf empty: triangles of rice and sandwiches lie on sloping racks, boxes and bread on top of each other
+                more.Clear(); foreach (var o in inside)
+                {
+                    if (!o.upright || o.level >= boards.Length) continue; float gap = (o.level + 1 < boards.Length ? boards[o.level + 1] : boards[o.level] + .3f) - boards[o.level] - .06f;
+                    if (Racked.Contains(o.mesh)) { if (g.mesh != "SM_item_chiller") continue; float slope = Mathf.Min(17, Mathf.Asin(Mathf.Clamp01((gap - o.size.y - .02f) / Mathf.Max(.05f, o.rows * o.size.z * 1.05f))) * Mathf.Rad2Deg); o.q *= Quaternion.Euler(-slope, 0, 0); continue; }
+                    if (!Piled.Contains(o.mesh)) continue; int layers = Mathf.Min(3, Mathf.FloorToInt(gap * .8f / o.size.y)); for (int j = 1; j < layers && chance.NextDouble() < .8; j++) { var c = o.Copy(); c.p += turn * new V3((float)(chance.NextDouble() - .5) * .012f, o.size.y * j, (float)(chance.NextDouble() - .5) * .008f); more.Add(c); }
+                }
+                goods.AddRange(more); added += more.Count;
             }
         foreach (var g in goods.Where(o => Packed.Contains(o.mesh)).GroupBy(o => (o.mesh, o.rows)))
             foreach (bool clear in glass.Contains(g.Key.mesh) ? new[] { false, true } : new[] { false })

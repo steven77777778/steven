@@ -51,6 +51,20 @@ for name in ('center', 'all'):
             if y is not None and abs(y - p[1]) < .25 and abs(y - p[1]) > .004: p[1] = round(y, 4); lifted += 1
             keep += [(p, s['article'][i])]
         s['trs'] = [c for p, _ in keep for c in p]; s['article'] = [a for _, a in keep]; s['count'] = len(keep)
+    pulled = 0
+    for s in d['shops']: # backs of chairs that stick in the wall
+        into = np.array([s['into'][0], 0, s['into'][2]]); into /= np.linalg.norm(into); side = np.array([into[2], 0, -into[0]]); at = np.array(s['at'])
+        for g in s['goods']:
+            if g['mesh'] not in ('SM_item_dchair', 'SM_item_wchair'): continue
+            body = load(os.path.join(HOME, 'Models', 'Shops', g['mesh'] + '.smesh'))[0]['p'].astype('f8')
+            for i in range(g['count']):
+                r = np.array(g['trs'][i * 10:i * 10 + 10]); u, p = r[3:6], body * r[7:]; p = p + 2 * np.cross(u, np.cross(u, p) + r[6] * p) + r[:3] - at; x = p @ side; out = max(x.max(), -x.min()) - s['width'] / 2 + .02
+                if out <= .001 or out > .3: continue
+                move = side * (-out if x.max() > -x.min() else out); pulled += 1
+                for post in s['staff']:
+                    if np.hypot(post['at'][0] - r[0], post['at'][2] - r[2]) < .3: post['at'] = [round(float(c), 3) for c in np.array(post['at']) + move]
+                for j in (0, 2): g['trs'][i * 10 + j] = round(float(r[j] + move[j]), 3)
+    if pulled: print(f'{name}: {pulled} chairs pulled out of walls')
     json.dump(d, open(f, 'w'), separators=(',', ':')); print(f'{name}: {moved} posts moved to the pavement, {gone} left out, {lifted} things set on the ground')
 
 f = os.path.join(props, 'SM_guard.smesh'); v, ix, parts = load(f); tri = v['p'][ix].reshape(-1, 3, 3)
