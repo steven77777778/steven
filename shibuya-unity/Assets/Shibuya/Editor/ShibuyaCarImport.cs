@@ -28,6 +28,7 @@ public static partial class Shibuya
         if (File.Exists(Garage + "/train.json")) // front, middle, middle with pantograph, tail: each near and far
         {
             var way = JsonUtility.FromJson<ShibuyaFleet.Rails>(File.ReadAllText(Garage + "/train.json")); fleet.track = way.points; fleet.trackStep = way.step; fleet.train = new[] { "front", "middle", "power", "tail" }.SelectMany(k => new[] { Shape($"train_{k}0"), Shape($"train_{k}1") }).ToArray(); foreach (var m in fleet.train) if (m.subMeshCount != 2) throw new Exception("train: " + m.name);
+            if (AssetImporter.GetAtPath(Garage + "/train.png") is TextureImporter art && !art.mipMapsPreserveCoverage) { art.mipMapsPreserveCoverage = true; art.alphaTestReferenceValue = .5f; art.anisoLevel = 8; art.SaveAndReimport(); } // the dots stay when they are far away
             fleet.trainPaint = Look("Train", shader); fleet.trainPaint.SetTexture("_BaseColorMap", AssetDatabase.LoadAssetAtPath<Texture2D>(Garage + "/train.png") ?? throw new Exception("picture missing: train.png")); fleet.trainPaint.SetShaderPassEnabled("MotionVectors", true);
         }
         fleet.models = info.cars; fleet.routes = info.routes; EditorUtility.SetDirty(fleet); AssetDatabase.SaveAssets(); Log($"{fleet.models.Length} cars, {fleet.routes.Length} routes");

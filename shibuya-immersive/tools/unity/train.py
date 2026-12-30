@@ -150,7 +150,7 @@ def car(kind, fine):
     b.save(f'train_{kind}{0 if fine else 1}')
 
 def picture():
-    im = Image.new('RGBA', (S, S), (120, 190, 60, 0)); d = ImageDraw.Draw(im); G = (128, 194, 65, 255); f = lambda s: ImageFont.truetype(FONT, s)
+    im = Image.new('RGBA', (S, S), (118, 178, 72, 0)); d = ImageDraw.Draw(im); G = (118, 178, 72, 255); f = lambda s: ImageFont.truetype(FONT, s)
     def dots(r, size, grow):
         x0, y0, x1, y1 = r
         for j in range((y1 - y0) // size):
@@ -161,7 +161,7 @@ def picture():
     d.rectangle((SIDE[0] + 8, SIDE[1] + 14, SIDE[0] + 150, SIDE[3] - 14), fill=G); d.text((SIDE[0] + 79, SIDE[1] + 48), '山手線', font=f(42), fill=(255, 255, 255, 255), anchor='mm'); d.text((SIDE[0] + 330, SIDE[1] + 34), '渋谷・新宿方面', font=f(44), fill=(255, 196, 90, 255), anchor='mm'); d.text((SIDE[0] + 330, SIDE[1] + 74), 'for Shibuya and Shinjuku', font=f(22), fill=(255, 255, 255, 255), anchor='mm')
     d.text((FRONT[0] + 256, FRONT[1] + 48), '山 手 線', font=f(76), fill=(255, 255, 255, 255), anchor='mm'); x, y, w, h = *AD[:2], AD[2] - AD[0], AD[3] - AD[1]; d.rectangle((x, y, x + w - 1, y + h - 1), fill=(236, 240, 244, 255)); d.rectangle((x, y, x + w - 1, y + 34), fill=G); d.text((x + 128, y + 17), '次は 渋谷', font=f(26), fill=(255, 255, 255, 255), anchor='mm'); d.line((x + 20, y + 84, x + w - 20, y + 84), fill=G, width=10)
     for i in range(6): c = x + 30 + i * 39; d.ellipse((c - 9, y + 75, c + 9, y + 93), fill=(255, 255, 255, 255), outline=(60, 60, 60, 255), width=2)
-    a = np.asarray(im).copy(); a[S - 64:, :, :] = (128, 194, 65, 0); Image.fromarray(a).save(os.path.join(OUT, 'train.png'))
+    a = np.asarray(im).copy(); a[S - 64:, :, :] = (118, 178, 72, 0); Image.fromarray(a).save(os.path.join(OUT, 'train.png'))
 def track(step=1.):
     """the left track, from OpenStreetMap by way of the web version: centripetal Catmull-Rom through these points, x and z of Unity every metre"""
     T = np.array([(62, 120), (59.7, 60), (58.5, 41.9), (56.6, 20.2), (54.9, -11.2), (56, -37.7), (58.7, -71.1), (62, -110.8), (68.1, -196), (74, -290), (80, -420)], 'f8') * [1, -1]; q = np.r_[[2 * T[0] - T[1]], T, [2 * T[-1] - T[-2]]]; out = []
