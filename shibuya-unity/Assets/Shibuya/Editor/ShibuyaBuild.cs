@@ -131,7 +131,7 @@ public static partial class Shibuya
         var v = Part<VisualEnvironment>(p); Is(v.skyType, (int)SkyType.HDRI); Is(v.skyAmbientMode, SkyAmbientMode.Dynamic); p.Remove<PhysicallyBasedSky>(); var sky = Part<HDRISky>(p); Is(sky.hdriSky, AssetDatabase.LoadAssetAtPath<Cubemap>(Root + "/Sky/T_Sky_Day.hdr") ?? throw new Exception("the picture of the sky is missing: Sky/T_Sky_Day.hdr")); Is(sky.skyIntensityMode, SkyIntensityMode.Multiplier); Is(sky.multiplier, 22000 / 1.462f); /* lux of the sky without sun, divided by the lux of the picture */ Is(sky.rotation, 248); Is(Part<WhiteBalance>(p).temperature, 9); var f = Part<Fog>(p); Is(f.enabled, true); Is(f.meanFreePath, 3600); Is(f.baseHeight, 0); Is(f.maximumHeight, 120); Is(f.enableVolumetricFog, true); Is(f.albedo, new Color(.9f, .94f, 1)); Exposed(p, 6.5f, 15, 1.1f);
     }
     /// <summary>added while the visitor stands in a shop. The blue light of the sky that falls in through the glass is held back: a camera set for warm lamps would show the back of the room in deep blue</summary>
-    static void IndoorProfile(VolumeProfile p) { Is(Part<Exposure>(p).compensation, 1.1f); Is(Part<WhiteBalance>(p).temperature, 2); Is(Part<ColorAdjustments>(p).contrast, 16); Is(Part<ProbeVolumesOptions>(p).skyOcclusionIntensityMultiplier, .35f); }
+    static void IndoorProfile(VolumeProfile p) { Is(Part<Exposure>(p).compensation, 1.45f); Is(Part<WhiteBalance>(p).temperature, 2); Is(Part<ColorAdjustments>(p).contrast, 16); Is(Part<ProbeVolumesOptions>(p).skyOcclusionIntensityMultiplier, .35f); }
     /// <summary>writes only the settings of the picture again; scene, light and reflections stay</summary>
     static void Look()
     {

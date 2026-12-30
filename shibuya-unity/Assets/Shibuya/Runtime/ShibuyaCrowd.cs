@@ -10,7 +10,7 @@ public class ShibuyaCrowd : MonoBehaviour
     enum State { Walk, Wait, Stand }
     class One { public ShibuyaPeople.Body body; public State state; public float x, z, y, yaw, vx, vz, pace, timer, fade, seed, lag, face; public int goal, gait, group = -1, habit; public Post post; public float next; }
     readonly List<One> walkers = new List<One>(), inside = new List<One>(); readonly Dictionary<int, List<One>> squares = new Dictionary<int, List<One>>(); readonly HashSet<int> open = new HashSet<int>(); ShibuyaGround ground; bool quick; float clock; Vector3 eye; Vector2 look;
-    static readonly HashSet<string> Clerks = new HashSet<string> { "f04", "m16", "m02", "f05", "m13" }, Never = new HashSet<string> { "f04", "f01", "f02", "m13", "m14" };
+    static readonly HashSet<string> Clerks = new HashSet<string> { "f04", "m16", "m02", "f05", "m13" }, Never = new HashSet<string> { "f04", "f01", "f02", "m13", "m14" }, Kitchens = new HashSet<string>("burger gyoza udon ramen yakiniku yakitori gyudon izakaya sushi curry tempura crepe donut".Split(' '));
     public readonly List<Vector2> OnRoad = new List<Vector2>(); // walkers the cars have to wait for
     float R() => people.R();
 
@@ -133,7 +133,7 @@ public class ShibuyaCrowd : MonoBehaviour
             float d = Vector3.Distance(eye, city.shops[s].at); if (d > 30 && open.Remove(s)) { for (int i = inside.Count - 1; i >= 0; i--) if (inside[i].post.shop == s) { people.Leave(inside[i].body); inside.RemoveAt(i); } }
             if (d > 25 || !open.Add(s)) continue; foreach (var p in posts)
             {
-                if (p.shop != s || p.role == "mann" || p.role == "cust" && R() < .25f) continue; bool clerk = p.role == "staff"; var b = people.Enter(f => clerk ? Clerks.Contains(f.id) : !Never.Contains(f.id)); if (b == null) return; b.scale = b.female ? .9f : .94f; b.root.localScale = Vector3.one * b.scale;
+                if (p.shop != s || p.role == "mann" || p.role == "cust" && R() < .25f) continue; bool clerk = p.role == "staff"; var b = people.Enter(f => clerk ? Clerks.Contains(f.id) && (f.id != "f04" || Kitchens.Contains(city.shops[s].name)) /* the cook */ : !Never.Contains(f.id)); if (b == null) return; b.scale = b.female ? .9f : .94f; b.root.localScale = Vector3.one * b.scale;
                 var o = new One { body = b, post = p, seed = R(), yaw = p.yaw + (p.role == "cust" ? (R() - .5f) * .7f : 0), next = 6 + R() * 14, habit = p.role == "cust" && R() < .3f ? ShibuyaPeople.Text : 0 }; if (p.role != "cust") b.bag = 0; people.Begin(b, p.role == "sit" ? "sit" : clerk && R() < .45f ? "work" : "idle", R()); inside.Add(o);
             }
         }
