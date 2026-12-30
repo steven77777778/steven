@@ -8,7 +8,7 @@ using Random = System.Random;
 /// <summary>Cars on twelve ways through the crossing: they keep their distance, stop at red lights and for people.</summary>
 public class ShibuyaTraffic : MonoBehaviour
 {
-    public ShibuyaFleet fleet; public ShibuyaCity city; public ShibuyaCrowd crowd; [Range(0, 60)] public int count = 44; [Tooltip("cars whose headlamps light the road")] public int beams = 8;
+    public const int Usual = 44; public ShibuyaFleet fleet; public ShibuyaCity city; public ShibuyaCrowd crowd; [Range(0, 60)] public int count = Usual; [Tooltip("cars whose headlamps light the road")] public int beams = 8;
     class Car { public ShibuyaFleet.Model model; public int route, level = -1, turn, plate; public float s, v, top, x, z, a, steer, brake; public bool slow, lit; public Vector4 state; public Transform root; public Transform[] wheels; public float[] side, axle; public MeshRenderer body; public MeshFilter shape; public MeshFilter[] tyres; public Material paint; public Material[][] looks; public float near; public ShibuyaPeople.Body driver; }
     readonly List<Car> cars = new List<Car>(); Light[] lamps = new Light[0]; Random random = new Random(11); float blink, share; static readonly int Paint = Shader.PropertyToID("_ShibuyaPaint"), State = Shader.PropertyToID("_ShibuyaCar");
     float R() => (float)random.NextDouble();
