@@ -11,7 +11,7 @@ using Random = System.Random;
 public partial class ShibuyaPeople : MonoBehaviour
 {
     public const int Bones = 52, LeftHand = 9, RightHand = 28, Moving = 29; /* layer of people and cars: not in the stored reflections */ public const int Nothing = 0, Umbrella = 1, Text = 2, Call = 3, Bag = 4;
-    public ShibuyaCast cast; [Tooltip("people at the same time, staff of the shops included")] public int capacity = 236;
+    public ShibuyaCast cast; [Tooltip("people at the same time, staff of the shops included")] public int capacity = 320;
     public struct Key { public Quaternion q; public Vector3 p; }
     public struct Pose { public int on, a0, a1, b0, b1, o0, o1, mask, female; public float a, b, o, mix, hold, look, nod; }
     public class Body

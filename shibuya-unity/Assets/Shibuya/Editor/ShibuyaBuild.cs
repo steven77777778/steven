@@ -135,7 +135,7 @@ public static partial class Shibuya
     /// <summary>writes only the settings of the picture again; scene, light and reflections stay</summary>
     static void Look()
     {
-        void Write(string name, Action<VolumeProfile> fill) => fill(AssetDatabase.LoadAssetAtPath<VolumeProfile>($"{Made}/{name}.asset") ?? throw new Exception("run build first")); Write("Look", p => LookProfile(p, false)); Write("Day", DayProfile); Write("Night", NightProfile); Write("Indoors", IndoorProfile); var c = City(); Shower(c); c.Apply(); EditorUtility.SetDirty(c); EditorSceneManager.MarkSceneDirty(c.gameObject.scene); EditorSceneManager.SaveScene(c.gameObject.scene); AssetDatabase.SaveAssets();
+        void Write(string name, Action<VolumeProfile> fill) => fill(AssetDatabase.LoadAssetAtPath<VolumeProfile>($"{Made}/{name}.asset") ?? throw new Exception("run build first")); Write("Look", p => LookProfile(p, false)); Write("Day", DayProfile); Write("Night", NightProfile); Write("Indoors", IndoorProfile); var c = City(); Shower(c); c.Apply(); EditorUtility.SetDirty(c); EditorSceneManager.MarkSceneDirty(c.gameObject.scene); EditorSceneManager.SaveScene(c.gameObject.scene); AssetDatabase.SaveAssets(); var crowd = City().crowd; if (crowd) { crowd.count = 240; crowd.people.capacity = 320; EditorUtility.SetDirty(crowd); EditorUtility.SetDirty(crowd.people); EditorSceneManager.MarkSceneDirty(crowd.gameObject.scene); EditorSceneManager.SaveScene(crowd.gameObject.scene); }
     }
     /// <summary>rain by day: closed clouds instead of the sun, haze, and drops. "look" adds it to a scene that was built before</summary>
     static void RainProfile(VolumeProfile p)
@@ -150,7 +150,7 @@ public static partial class Shibuya
     }
     static void NightProfile(VolumeProfile p)
     {
-        var v = Part<VisualEnvironment>(p); Is(v.skyType, (int)SkyType.Gradient); Is(v.skyAmbientMode, SkyAmbientMode.Dynamic); var sky = Part<GradientSky>(p); Is(sky.top, new Color(.010f, .014f, .030f)); Is(sky.middle, new Color(.085f, .070f, .080f)); Is(sky.bottom, new Color(.05f, .045f, .045f)); Is(sky.gradientDiffusion, 3); Is(sky.skyIntensityMode, SkyIntensityMode.Exposure); Is(sky.exposure, 2.5f); var f = Part<Fog>(p); Is(f.enabled, true); Is(f.meanFreePath, 500); Is(f.baseHeight, 0); Is(f.maximumHeight, 60); Is(f.enableVolumetricFog, true); Is(f.albedo, new Color(.95f, .95f, 1)); Exposed(p, 2.5f, 9.5f, .3f);
+        var v = Part<VisualEnvironment>(p); Is(v.skyType, (int)SkyType.Gradient); Is(v.skyAmbientMode, SkyAmbientMode.Dynamic); var sky = Part<GradientSky>(p); Is(sky.top, new Color(.010f, .014f, .030f)); Is(sky.middle, new Color(.085f, .070f, .080f)); Is(sky.bottom, new Color(.05f, .045f, .045f)); Is(sky.gradientDiffusion, 3); Is(sky.skyIntensityMode, SkyIntensityMode.Exposure); Is(sky.exposure, 2.5f); var f = Part<Fog>(p); Is(f.enabled, true); Is(f.meanFreePath, 500); Is(f.baseHeight, 0); Is(f.maximumHeight, 60); Is(f.enableVolumetricFog, true); Is(f.albedo, new Color(.95f, .95f, 1)); Exposed(p, 2.5f, 9.5f, -.15f); var color = Part<ColorAdjustments>(p); Is(color.contrast, 25); Is(color.saturation, 10); Is(Part<Bloom>(p).intensity, .17f); // dark sky and deep colours beside the signs
     }
 
     static ShibuyaCity City() { var c = UnityEngine.Object.FindAnyObjectByType<ShibuyaCity>(); if (c) return c; if (!File.Exists(SceneFile)) throw new Exception("run build center first"); EditorSceneManager.OpenScene(SceneFile); return UnityEngine.Object.FindAnyObjectByType<ShibuyaCity>(); }

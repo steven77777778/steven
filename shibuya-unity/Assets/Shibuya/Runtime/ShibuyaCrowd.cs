@@ -6,7 +6,7 @@ using UnityEngine;
 public class ShibuyaCrowd : MonoBehaviour
 {
     [Serializable] public class Post { public int shop; public string role; public Vector3 at; public float yaw; }
-    public ShibuyaCity city; public ShibuyaPeople people; [Range(0, 200)] public int count = 160; [Tooltip("metres around the visitor")] public float radius = 62; public Post[] posts = new Post[0];
+    public ShibuyaCity city; public ShibuyaPeople people; [Range(0, 320)] public int count = 240; [Tooltip("metres around the visitor")] public float radius = 62; public Post[] posts = new Post[0];
     enum State { Walk, Wait, Stand }
     class One { public ShibuyaPeople.Body body; public State state; public float x, z, y, yaw, vx, vz, pace, timer, fade, seed, lag, face; public int goal, gait, group = -1, habit; public Post post; public float next; }
     readonly List<One> walkers = new List<One>(), inside = new List<One>(); readonly Dictionary<int, List<One>> squares = new Dictionary<int, List<One>>(); readonly HashSet<int> open = new HashSet<int>(); ShibuyaGround ground; bool quick; float clock; Vector3 eye; Vector2 look;
@@ -28,7 +28,7 @@ public class ShibuyaCrowd : MonoBehaviour
     /// <summary>puts somebody on his way: anywhere around at the start, later only where nobody looks</summary>
     bool Appear(One o, bool first)
     {
-        bool busy = eye.x * eye.x + eye.z * eye.z < 4900 && R() < .5f; /* the crossing draws people */ var g = ground; for (int tries = 0; tries < 60; tries++)
+        bool busy = eye.x * eye.x + eye.z * eye.z < 4900 && R() < .6f; /* the crossing draws people */ var g = ground; for (int tries = 0; tries < 60; tries++)
         {
             float a = R() * 6.283f, d = first ? Mathf.Sqrt(R()) * radius : radius * (.55f + .42f * R()), x = eye.x + Mathf.Sin(a) * d, z = eye.z + Mathf.Cos(a) * d; if (tries < 25 && busy) { a = R() * 6.283f; d = 14 + R() * 26; float cx = 2 + Mathf.Sin(a) * d, cz = -2 + Mathf.Cos(a) * d; if (first || (cx - eye.x) * (cx - eye.x) + (cz - eye.z) * (cz - eye.z) > 900) { x = cx; z = cz; } } int k = g.Raw(x, z); if (!ShibuyaGround.Pavement(k) || g.Room(x, z) < .45f || g.Edge(x, z) < .9f || k == 1 && first && R() < .35f) continue;
             if (!first && !busy && d < radius * .85f && Vector2.Dot(new Vector2(x - eye.x, z - eye.z).normalized, look) > .35f) continue; // in view: rather further away
