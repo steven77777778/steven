@@ -123,3 +123,43 @@ if len(ix) < 4000:
     V, I = np.concatenate(V), np.concatenate(I)
     for k in 'pnt': V[k][:, [0, 2]] *= -1 # the fronts look along -Z like those of the old model
     save(f, V, I, [('City_Solid', 0, len(I))]); print('recycling bins:', len(I) // 3, 'triangles')
+
+# food of the convenience stores and the backs of free shelves, with the pictures of fresh.py
+shops = os.path.join(HOME, 'Models', 'Shops')
+if os.path.exists(os.path.join(HOME, 'Textures', 'T_ShopFresh_BC.jpg')):
+    f = os.path.join(HOME, 'Layouts~', 'materials.json'); m = json.load(open(f)); m['materials'] = [x for x in m['materials'] if not x['slot'].startswith('Shop_Fresh_')]
+    for slot, pic, rough, sheet in (('Onigiri', 'T_ShopFresh_BC', .24, (0, 0, .25, .1875, 4, 12)), ('Sand', 'T_ShopFresh_BC', .3, (0, .5625, .25, .15625, 4, 8)), ('Bento', 'T_ShopFresh_BC', .4, (0, .875, .125, .0625, 8, 16)), ('Poster', 'T_ShopPoster_BC', .42, (0, 0, 1 / 3, .5, 3, 6))):
+        m['materials'].append(dict(slot='Shop_Fresh_' + slot, master='Variant', bc=pic, normal='', orm='', tint=[1., 1., 1.], opacity=1, rough=[rough, 0.], bump=1, dye=0, sheet=list(sheet), glow=0, glowKind=''))
+    json.dump(m, open(f, 'w'), separators=(',', ':'), ensure_ascii=False)
+    class Piece:
+        def __init__(s): s.V, s.I, s.n = [], [], 0
+        def add(s, p, n, t, uv, pal=(.002, .5)):
+            p, t = np.array(p, 'f8'), np.array(t).reshape(-1, 3); n = np.array(np.broadcast_to(np.array(n, 'f8'), p.shape)); n /= np.linalg.norm(n, axis=1, keepdims=True); w = np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]]); t = np.where(((w * n[t].sum(1)).sum(1) < 0)[:, None], t[:, ::-1], t)
+            q = np.zeros(len(p), D); a = np.cross(np.where(np.abs(n[:, 1:2]) < .9, [[0., 1, 0]], [[1., 0, 0]]), n); q['p'] = p; q['n'][:, :3] = n; q['t'] = np.c_[a / np.linalg.norm(a, axis=1, keepdims=True), np.ones(len(p))]; q['uv'] = uv; q['pal'] = pal; s.V.append(q); s.I.append(t.ravel() + s.n); s.n += len(p)
+        def done(s): return np.concatenate(s.V), np.concatenate(s.I)
+    # a rice ball in its foil: rounded triangle with soft edges, the printed side to the front
+    half = [(.0325, 0), (.0375, .0018), (.0398, .0065), (.0392, .0125), (.0135, .0545), (.0095, .0588), (.004, .0608)]; o = np.array(half + [(-x, y) for x, y in half[::-1]]); k = len(o); c = o.mean(0); g = np.roll(o, -1, 0) - np.roll(o, 1, 0); out = np.c_[g[:, 1], -g[:, 0]]; out /= np.linalg.norm(out, axis=1, keepdims=True); b = Piece()
+    if (out * (o - c)).sum() < 0: out = -out
+    inner = o - out * .003; flat = lambda p: np.c_[(p[:, 0] + .04) / .08, 1 - p[:, 1] / .061]; z0, z1 = -.0145, .0138; b.add(np.c_[inner, np.full(k, z0)], [0, 0, -1], [v for i in range(1, k - 1) for v in (0, i, i + 1)], flat(inner))
+    ring = lambda i, w: [v for a in range(k) for e in [(a + 1) % k] for v in (a, e, e + k, a, e + k, a + k)]; b.add(np.r_[np.c_[inner, np.full(k, z0)], np.c_[o, np.full(k, z0 + .003)]], np.r_[np.c_[out * .35, np.full(k, -1.)], np.c_[out, np.full(k, -.35)]], ring(0, 0), np.r_[flat(inner), np.clip(flat(o), 0, 1)])
+    run = np.arange(k) % 2; b.add(np.r_[np.c_[o, np.full(k, z0 + .003)], np.c_[o, np.full(k, z1)]], np.r_[np.c_[out, np.full(k, -.2)], np.c_[out, np.zeros(k)]], ring(0, 0), np.r_[np.c_[np.full(k, .02), .03 + run * .16], np.c_[np.full(k, .18), .03 + run * .16]]); b.add(np.c_[o, np.full(k, z1)], [0, 0, 1], [v for i in range(1, k - 1) for v in (0, i, i + 1)], np.c_[.02 + .05 * run, .03 + .1 * run]); v, ix = b.done(); save(os.path.join(shops, 'SM_item_onigiri.smesh'), v, ix, [('Shop_Fresh_Onigiri', 0, len(ix))])
+    # a sandwich: the cut side with its layers to the front, behind it the slope of the bread
+    def wedge(x, y0, grow):
+        a, e, h, r = -.0215 - grow, .0215 + grow, .0735 + grow, .0045 + grow; b = Piece(); L = [(a, y0), (a + .011, h), (a + .015, h + .001), (e, y0)]
+        for i, (n, uv) in enumerate((((0, .15, -1), (0, 1, 0, 1)), ((0, 1, -.2), (.1, .02, .9, .05)), ((0, .45, 1), (.05, .02, .95, .10)))): (za, ya), (zb, yb) = L[i], L[i + 1]; b.add([(-x, ya, za), (x, ya, za), (x, yb, zb), (-x, yb, zb)], n, [0, 1, 2, 0, 2, 3], [(uv[0], uv[3]), (uv[2], uv[3]), (uv[2], uv[1]), (uv[0], uv[1])] if i == 0 else [(uv[0], uv[1]), (uv[2], uv[1]), (uv[2], uv[3]), (uv[0], uv[3])])
+        for s in (-1, 1): b.add([(s * x, y, z) for z, y in L], [s, 0, 0], [0, 1, 2, 0, 2, 3], [(.1, .10), (.13, .02), (.16, .02), (.3, .10)])
+        return b.done()
+    v, ix = wedge(.054, 0, 0); save(os.path.join(shops, 'SM_item_sand.smesh'), v, ix, [('Shop_Fresh_Sand', 0, len(ix))]); v, ix = wedge(.0565, -.0005, .0012); v['uv'] = 0; save(os.path.join(shops, 'SM_item_sand__glass.smesh'), v, ix, [('Shop_Glass_103', 0, len(ix))])
+    f = os.path.join(shops, 'SM_item_bento.smesh'); v, ix, parts = load(f)
+    if parts[1][0] == 'Shop_Label_105': u = np.unique(ix[parts[1][1]:parts[1][1] + parts[1][2]]); v['uv'][u, 0] /= .62; parts[1] = ('Shop_Fresh_Bento', *parts[1][1:]); save(f, v, ix, parts)
+    f = os.path.join(shops, 'SM_item_gondola.smesh'); v, ix, parts = load(f)
+    if len(parts) == 2: b = Piece(); b.add([(.43, .16, .4185), (-.43, .16, .4185), (-.43, 1.44, .4185), (.43, 1.44, .4185)], [0, 0, 1], [0, 1, 2, 0, 2, 3], [(0, 1), (1, 1), (1, 0), (0, 0)]); w, i = b.done(); save(f, np.concatenate([v, w]), np.r_[ix, i + len(v)], parts + [('Shop_Fresh_Poster', len(ix), len(i))])
+    for name in ('center', 'all'): # every free shelf shows another poster
+        f = os.path.join(HOME, 'Layouts~', name + '.json')
+        if not os.path.exists(f): continue
+        m = json.load(open(f))
+        for s in m['shops']:
+            for g in s['goods']:
+                if g['mesh'] == 'SM_item_gondola': g['article'] = [(s['index'] * 5 + i) % 6 for i in range(g['count'])]
+        json.dump(m, open(f, 'w'), separators=(',', ':'))
+    print('food: rice balls, sandwiches and lunch boxes with their own pictures')

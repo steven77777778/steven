@@ -1,15 +1,16 @@
 """A commuter train for the viaduct beside the crossing: python -I train.py <Assets/Shibuya/Cars>
-Four kinds of car (front, middle, middle with pantograph, tail) in two levels of detail, in the format of the cars (see people.py), and their picture.
+Four kinds of car (front, middle, middle with pantograph, tail) in two levels of detail, in the format of the cars (see people.py), and their picture. With the people beside it (Assets/Shibuya/People) passengers sit and stand in it.
 Unity space: x to the right, y up from the top of the rails, z ahead. A steel body with doors that recede, real windows with a lit saloon behind them, bogies and roof gear."""
 import json, os, struct, sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 OUT = sys.argv[1]; FONT = next(f for f in ('/usr/share/fonts/opentype/ipafont-gothic/ipagp.ttf', 'C:/Windows/Fonts/YuGothB.ttc', 'C:/Windows/Fonts/msgothic.ttc') if os.path.exists(f))
-# the table of Shaders/ShibuyaCar.hlsl; the last five are for the train
-NAMES = 'paint pblack black rubber frit gap under liner chrome mirror alloy alloyd tyre disc caliper lampblk redin head clearfog drl indic tail brake reverse tailr white plate carpet dash seat seat2 navi gauge led tsign sign deco livery dest busname alu bus busred busfloor busseat yellow cablight steel green saloon moquette iron'.split()
+# the table of Shaders/ShibuyaCar.hlsl; the last six are for the train
+NAMES = 'paint pblack black rubber frit gap under liner chrome mirror alloy alloyd tyre disc caliper lampblk redin head clearfog drl indic tail brake reverse tailr white plate carpet dash seat seat2 navi gauge led tsign sign deco livery dest busname alu bus busred busfloor busseat yellow cablight steel green saloon moquette iron rider'.split()
 VERTEX = np.dtype([('p', '<f4', 3), ('n', '<f2', 4), ('t', '<f2', 4), ('uv', '<f4', 2), ('pal', '<f2', 2)])
 unit = lambda v: v / np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), 1e-9)
 S = 1024 # picture; regions in pixels
+RIDERS = (768, 160) # ten bodies of 128 pixels, two in a row; their heads of 64 pixels from (256, 640) on, eight in a row, the colour of the hair below
 DOTS, FACE, SIDE, FRONT, AD = (0, 0, 256, 768), (256, 0, 768, 640), (0, 832, 512, 928), (512, 832, 1024, 928), (768, 0, 1024, 144)
 
 class Body:
@@ -147,7 +148,41 @@ def car(kind, fine):
             b.tube([(side * 1.05, 2.98, a), (side * 1.05, 2.98, c)], .014, 'chrome', 1., 6); b.tube([(side * 1.28, 2.95, a), (side * 1.28, 2.95, c)], .014, 'chrome', 1., 6); b.tube([(side * .72, 3.02, a), (side * .72, 3.02, c)], .013, 'chrome', 1., 6)
             for z in np.arange(a + .25, c - .1, .3): b.box((side * .72 - .012, 2.72, z - .004), (side * .72 + .012, 3.02, z + .004), 'black'); t = np.linspace(0, 2 * np.pi, 9); b.tube(np.c_[np.full(9, side * .72), 2.65 + .075 * np.cos(t), z + .075 * np.sin(t)], .011, 'green', 1., 5, False)
         for d in DOORS: b.quad(*[(side * 1.3, y, d + z) for z, y in ((-.42, 3.05), (.42, 3.05), (.42, 3.28), (-.42, 3.28))], 'navi', 1., region(AD, [0 if side > 0 else 1, 1 if side > 0 else 0, 1 if side > 0 else 0, 0 if side > 0 else 1], [1, 1, 0, 0]), (-side, 0, 0))
-    b.save(f'train_{kind}{0 if fine else 1}')
+    riders(b, kind, fine, bays, e); b.save(f'train_{kind}{0 if fine else 1}')
+
+FOLK = os.path.join(os.path.dirname(os.path.abspath(OUT)), 'People'); FACES = 'f01a f05a f08b m01a m04a m06b m09a f03b m03b f10a m07a f07a'.split()
+class Rider:
+    """one person in the lowest or the second lowest detail, bent by a captured pose"""
+    cast = pose = None; known = {}
+    def __init__(s, face, slot, level):
+        b = open(os.path.join(FOLK, face + '.sman'), 'rb').read(); at = 12
+        for l in range(level + 1): nv, x, y, z = struct.unpack('<4I', b[at:at + 16]); at += 16; here = at; at += nv * 40 + 4 * (x + y + z)
+        take = lambda k, n, o: np.frombuffer(b, k, n, here + o * nv); s.p, s.n, s.uv = take('<f4', nv * 3, 0).reshape(-1, 3), take('<f4', nv * 3, 12).reshape(-1, 3), take('<f4', nv * 2, 24).reshape(-1, 2).astype('f8')
+        s.b, s.w = take('u1', nv * 4, 32).reshape(-1, 4), take('u1', nv * 4, 36).reshape(-1, 4) / 255.; s.i = np.frombuffer(b, '<i4', x + y + z, here + 40 * nv); s.cut = (x, x + y); s.slot = slot; s.female = face[0] == 'f'
+    def place(s, body, kind, share, root, yaw, seated=None):
+        """seated: the hips come to this x, the height of the bench"""
+        clips = [c for c in Rider.cast['clips'] if c['kind'] == kind and c['female'] == s.female] or [c for c in Rider.cast['clips'] if c['kind'] == 'idle' and c['female'] == s.female]; c = clips[int(share * 97) % len(clips)] if kind != 'sit' else clips[-1]
+        k = Rider.pose[(c['start'] + int(share * (c['count'] - 1))) * 52:][:52].astype('f8'); q = unit(k[:, :4] / 32767.); m = k[:, 4:] * 3 / 32767.
+        def turn(v): a, w = q[s.b][..., :3], q[s.b][..., 3:]; v = np.broadcast_to(v[:, None], a.shape); h = 2 * np.cross(a, v); return v + w * h + np.cross(a, h)
+        p = ((turn(s.p) + m[s.b]) * s.w[..., None]).sum(1); n = (turn(s.n) * s.w[..., None]).sum(1); p[:, 1] -= p[:, 1].min(); hips = p[s.b[:, 0] == 0].mean(0) if (s.b[:, 0] == 0).any() else np.zeros(3); p[:, [0, 2]] -= hips[[0, 2]]
+        a = np.radians(yaw); R = np.array([[np.cos(a), 0, np.sin(a)], [0, 1, 0], [-np.sin(a), 0, np.cos(a)]]); p, n = p @ R.T + root, n @ R.T
+        j = s.slot; f = np.clip(s.uv, .01, .99); f[:, 1] = 1 - f[:, 1]; at = (0, *s.cut, len(s.i)) # some corners belong to the face and to the hair: every part gets its own
+        for part, uv in enumerate(((np.array(RIDERS) + [j % 2 * 128, j // 2 * 128] + f * 128) / S, (np.array((256, 640)) + [j % 8 * 64, j // 8 * 64] + f * 64) / S, np.broadcast_to(np.array((280 + j * 40, 792)) / S, f.shape))):
+            u, i = np.unique(s.i[at[part]:at[part + 1]], return_inverse=True)
+            if len(u): body.add(p[u], n[u], i.reshape(-1, 3), 'rider', 1., uv[u])
+def riders(b, kind, fine, bays, e):
+    if not Rider.cast: return
+    rng = np.random.default_rng({'front': 3, 'middle': 5, 'power': 8, 'tail': 13}[kind]); level = 3 if fine else 4; who = lambda: Rider.known.setdefault((i := int(rng.integers(10)), level), Rider(FACES[i], i, level))
+    for s, z0, z1 in bays: # benches: every other seat or so, facing the aisle
+        if z0 > e: continue
+        a, c = (z0 - .1, z1 + .1) if z1 - z0 > 2 else (z0, min(e - .1, z1)); n = max(1, int((c - a) / .46))
+        for j in range(n):
+            if rng.random() < .62: who().place(b, 'sit', rng.random(), np.array([s * 1.02, FLOOR, a + (j + .5) * (c - a) / n]), -90 * s + rng.uniform(-6, 6))
+    for d in DOORS: # beside the doors and in the aisle, some with a telephone
+        if d > e - .5: continue
+        for x in (-1, 1):
+            if rng.random() < .6: who().place(b, 'text' if rng.random() < .6 else 'idle', rng.random(), np.array([x * rng.uniform(.75, .95), FLOOR, d + rng.uniform(-.5, .5)]), rng.choice([90, -90, 0, 180]) + rng.uniform(-20, 20))
+        if rng.random() < .8: x = rng.choice([-1, 1]); who().place(b, 'text' if rng.random() < .5 else 'idle', rng.random(), np.array([x * .42, FLOOR, d + rng.uniform(.9, 2.6)]), 90 * x + rng.uniform(-15, 15))
 
 def picture():
     im = Image.new('RGBA', (S, S), (118, 178, 72, 0)); d = ImageDraw.Draw(im); G = (118, 178, 72, 255); f = lambda s: ImageFont.truetype(FONT, s)
@@ -161,12 +196,16 @@ def picture():
     d.rectangle((SIDE[0] + 8, SIDE[1] + 14, SIDE[0] + 150, SIDE[3] - 14), fill=G); d.text((SIDE[0] + 79, SIDE[1] + 48), '山手線', font=f(42), fill=(255, 255, 255, 255), anchor='mm'); d.text((SIDE[0] + 330, SIDE[1] + 34), '渋谷・新宿方面', font=f(44), fill=(255, 196, 90, 255), anchor='mm'); d.text((SIDE[0] + 330, SIDE[1] + 74), 'for Shibuya and Shinjuku', font=f(22), fill=(255, 255, 255, 255), anchor='mm')
     d.text((FRONT[0] + 256, FRONT[1] + 48), '山 手 線', font=f(76), fill=(255, 255, 255, 255), anchor='mm'); x, y, w, h = *AD[:2], AD[2] - AD[0], AD[3] - AD[1]; d.rectangle((x, y, x + w - 1, y + h - 1), fill=(236, 240, 244, 255)); d.rectangle((x, y, x + w - 1, y + 34), fill=G); d.text((x + 128, y + 17), '次は 渋谷', font=f(26), fill=(255, 255, 255, 255), anchor='mm'); d.line((x + 20, y + 84, x + w - 20, y + 84), fill=G, width=10)
     for i in range(6): c = x + 30 + i * 39; d.ellipse((c - 9, y + 75, c + 9, y + 93), fill=(255, 255, 255, 255), outline=(60, 60, 60, 255), width=2)
+    for j, face in enumerate(FACES[:10] if Rider.cast else []): # clothes and faces, small
+        for file, at, n in ((face[:3] + '_B_BC', (RIDERS[0] + j % 2 * 128, RIDERS[1] + j // 2 * 128), 128), (face + '_H_BC', (256 + j % 8 * 64, 640 + j // 8 * 64), 64)): im.paste(Image.open(os.path.join(FOLK, 'Textures', file + '.png')).convert('RGB').resize((n, n), Image.BOX).convert('RGBA'), at)
+        h = next(c['hair'] for c in Rider.cast['chars'] if c['id'] == face[:3]); d.rectangle((264 + j * 40, 776, 296 + j * 40, 808), fill=(*[int(255 * min(1, v * 2.2) ** (1 / 2.2)) for v in h[:3]], 255))
     a = np.asarray(im).copy(); a[S - 64:, :, :] = (118, 178, 72, 0); Image.fromarray(a).save(os.path.join(OUT, 'train.png'))
 def track(step=1.):
     """the left track, from OpenStreetMap by way of the web version: centripetal Catmull-Rom through these points, x and z of Unity every metre"""
     T = np.array([(62, 120), (59.7, 60), (58.5, 41.9), (56.6, 20.2), (54.9, -11.2), (56, -37.7), (58.7, -71.1), (62, -110.8), (68.1, -196), (74, -290), (80, -420)], 'f8') * [1, -1]; q = np.r_[[2 * T[0] - T[1]], T, [2 * T[-1] - T[-2]]]; out = []
     for a, b, c, e in zip(q, q[1:], q[2:], q[3:]): t0, t1, t2 = (np.linalg.norm(y - x) ** .5 for x, y in ((a, b), (b, c), (c, e))); m1 = ((b - a) / t0 - (c - a) / (t0 + t1) + (c - b) / t1) * t1; m2 = ((c - b) / t1 - (e - b) / (t1 + t2) + (e - c) / t2) * t1; s = np.linspace(0, 1, 300, endpoint=False)[:, None]; out.append(b + m1 * s + (3 * (c - b) - 2 * m1 - m2) * s ** 2 + (2 * (b - c) + m1 + m2) * s ** 3)
     p = np.r_[np.concatenate(out), T[-1:]]; l = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]; s = np.arange(0, l[-1], step); return np.c_[np.interp(s, l, p[:, 0]), np.interp(s, l, p[:, 1])]
+if os.path.exists(os.path.join(FOLK, 'motion.bytes')) and os.path.exists(os.path.join(FOLK, 'Textures', 'f01_B_BC.png')): Rider.cast = json.load(open(os.path.join(FOLK, 'cast.json'))); Rider.pose = np.fromfile(os.path.join(FOLK, 'motion.bytes'), '<i2').reshape(-1, 7)
 os.makedirs(OUT, exist_ok=True); picture(); json.dump(dict(step=1., points=[round(float(v), 3) for v in track().ravel()]), open(os.path.join(OUT, 'train.json'), 'w'), separators=(',', ':'))
 for kind in ('front', 'middle', 'power', 'tail'):
     for fine in (True, False): car(kind, fine)

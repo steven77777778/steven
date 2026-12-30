@@ -3,8 +3,8 @@
 #include "Packages/com.unity.render-pipelines.high-definition/Runtime/Material/Lit/LitData.hlsl"
 #undef GetSurfaceAndBuiltinData
 
-// paint pblack black rubber frit gap under liner chrome mirror alloy alloyd tyre disc caliper lampblk redin head clearfog drl indic tail brake reverse tailr white plate carpet dash seat seat2 navi gauge led tsign sign deco livery dest busname alu bus busred busfloor busseat yellow cablight | steel green saloon moquette iron (train)
-#define MATERIALS 52
+// paint pblack black rubber frit gap under liner chrome mirror alloy alloyd tyre disc caliper lampblk redin head clearfog drl indic tail brake reverse tailr white plate carpet dash seat seat2 navi gauge led tsign sign deco livery dest busname alu bus busred busfloor busseat yellow cablight | steel green saloon moquette iron rider (train)
+#define MATERIALS 53
 static const float4 Look[MATERIALS] = // linear colour, roughness
 {
     float4(1.0000, 1.0000, 1.0000, 0.3), float4(0.0023, 0.0023, 0.0026, 0.08), float4(0.0100, 0.0100, 0.0105, 0.55), float4(0.0049, 0.0049, 0.0051, 0.72), float4(0.0012, 0.0012, 0.0012, 0.12), float4(0.0015, 0.0015, 0.0016, 0.9),
@@ -15,9 +15,9 @@ static const float4 Look[MATERIALS] = // linear colour, roughness
     float4(0.0470, 0.0470, 0.0509, 0.9), float4(1.0000, 1.0000, 1.0000, 0.15), float4(1.0000, 1.0000, 1.0000, 0.15), float4(1.0000, 1.0000, 1.0000, 0.3), float4(1.0000, 1.0000, 1.0000, 0.35), float4(0.8689, 0.8481, 0.7484, 0.35),
     float4(0.7106, 0.7293, 0.7484, 0.14), float4(1.0000, 1.0000, 1.0000, 0.4), float4(1.0000, 1.0000, 1.0000, 0.3), float4(1.0000, 1.0000, 1.0000, 0.35), float4(0.6038, 0.6209, 0.6383, 0.42), float4(0.5705, 0.5870, 0.6209, 0.3),
     float4(0.4770, 0.0039, 0.0060, 0.25), float4(0.1473, 0.1626, 0.1789, 0.6), float4(0.0100, 0.0397, 0.1473, 0.9), float4(0.8276, 0.4200, 0.0049, 0.3), float4(0.8900, 0.8900, 0.8276, 0.5), float4(0.5400, 0.5480, 0.5560, 0.36), float4(0.2140, 0.5333, 0.0500, 0.45), float4(0.7600, 0.7600, 0.7300, 0.5), float4(0.0450, 0.2200, 0.0700, 0.95),
-    float4(0.0300, 0.0300, 0.0320, 0.7)
+    float4(0.0300, 0.0300, 0.0320, 0.7), float4(1.0000, 1.0000, 1.0000, 0.8)
 };
-static const float2 Way[MATERIALS] = // metal, kind: 1 paint 2 cloth and plastic 3 tyre 4 cut out 5 headlamp 6 daylight lamp 7 indicator 8 tail lamp 9 brake lamp 10 lettering 11 screen 12 LED 13 taxi sign 14 number plate 15 lit sign 16 light inside 17 brushed steel 18 inside of the train
+static const float2 Way[MATERIALS] = // metal, kind: 1 paint 2 cloth and plastic 3 tyre 4 cut out 5 headlamp 6 daylight lamp 7 indicator 8 tail lamp 9 brake lamp 10 lettering 11 screen 12 LED 13 taxi sign 14 number plate 15 lit sign 16 light inside 17 brushed steel 18 inside of the train 19 passengers
 {
     float2(0, 1), float2(0, 0), float2(0, 2), float2(0, 0), float2(0, 0), float2(0, 0),
     float2(0, 0), float2(0, 2), float2(1, 0), float2(1, 0), float2(0.9, 0), float2(0.7, 0),
@@ -27,7 +27,7 @@ static const float2 Way[MATERIALS] = // metal, kind: 1 paint 2 cloth and plastic
     float2(0, 2), float2(0, 11), float2(0, 11), float2(0, 12), float2(0, 13), float2(0, 15),
     float2(1, 4), float2(0, 10), float2(0, 12), float2(0, 10), float2(0.55, 0), float2(0.5, 0),
     float2(0, 0), float2(0, 2), float2(0, 2), float2(0, 0), float2(0, 16), float2(0.55, 17),
-    float2(0, 18), float2(0, 18), float2(0, 18), float2(0.1, 0)
+    float2(0, 18), float2(0, 18), float2(0, 18), float2(0.1, 0), float2(0, 19)
 };
 float Hash(float2 p) { return frac(sin(dot(p, float2(12.9898, 78.233))) * 43758.5453); }
 float Noise(float2 p) { float2 i = floor(p), f = frac(p); f = f * f * (3.0 - 2.0 * f); return lerp(lerp(Hash(i), Hash(i + float2(1, 0)), f.x), lerp(Hash(i + float2(0, 1)), Hash(i + 1.0), f.x), f.y); }
@@ -65,6 +65,7 @@ void GetSurfaceAndBuiltinData(FragInputs input, float3 V, inout PositionInputs p
         rough += 0.10 * (Noise(at.zy * float2(1.3, 7.0)) - 0.5); float brake = smoothstep(1.7, 1.0, at.y) * Noise(float2(at.z * 6.0, at.y * 1.5)); color = lerp(color, float3(0.10, 0.075, 0.055), brake * 0.35); rough += brake * 0.25; // dust of the brakes
     }
     else if (kind == 18) glow = color * ao * lerp(60.0, 85.0, night);
+    else if (kind == 19) { color = TAKE(uv).rgb; glow = color * lerp(60.0, 85.0, night); }
     else if (kind == 16) glow = float3(1.0, 0.96, 0.88) * lerp(120.0, 420.0, night);
 
     if (_ShibuyaWet > 0.05 && near > 0.01 && kind < 2 && rough < 0.5) // beads of rain
