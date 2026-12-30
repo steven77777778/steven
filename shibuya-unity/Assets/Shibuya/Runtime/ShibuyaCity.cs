@@ -69,11 +69,13 @@ public class ShibuyaCity : MonoBehaviour
     }
     void Start() { if (Application.isPlaying && Camera.main) Around(Camera.main.transform.position); }
     void Update() { if (!Application.isPlaying || shops.Length == 0) return; var c = Camera.main; if (!c) return; Bounce(); Refresh(); Pour(c.transform.position); if (work.Count > 0) Do(work.Dequeue()); if (indoors && Time.frameCount % 5 == 0) indoors.weight = Mathf.MoveTowards(indoors.weight, Inside(c.transform.position), .12f); if (night) { var l = lamps.Length > 0 ? lamps[Time.frameCount % lamps.Length] : null; if (l) l.GetComponent<HDAdditionalLightData>().alwaysDrawDynamicShadows = Vector3.Distance(l.transform.position, c.transform.position) < moving; } for (int k = 0; k < 4; k++) Near(shops[turn = (turn + 1) % shops.Length], c.transform.position, false); }
+    /// <summary>both parts: Unity keeps finding a probe whose HDRP part alone is off, and more than the limit of 128 in view would leave shops that mirror the sky</summary>
+    public static void Use(HDAdditionalReflectionData p, bool on) { p.enabled = on; p.GetComponent<ReflectionProbe>().enabled = on; }
     void Near(Shop s, Vector3 eye, bool first)
     {
         float d = Vector3.Distance(eye, s.at), slack = first ? 0 : 6;
         if (s.stock) { if (d < goods) { if (!s.stock.Open) Tell("goods of " + s.name + " " + s.stock.Count); s.stock.Show(true); } else if (d > goods + slack && Application.isPlaying) { if (s.stock.Open) Tell("no goods of " + s.name); s.stock.Show(false); } }
-        if (s.probe) { bool on = d < goods; if (s.probe.enabled != on) s.probe.enabled = on; if (!on) s.seen = false; else if (!s.seen) { s.seen = true; if (s.probe.mode == ProbeSettings.Mode.Realtime) { Tell("reflection of " + s.name); s.probe.RequestRenderNextUpdate(); } } }
+        if (s.probe) { bool on = d < goods; if (first || s.probe.enabled != on) Use(s.probe, on); if (!on) s.seen = false; else if (!s.seen) { s.seen = true; if (s.probe.mode == ProbeSettings.Mode.Realtime) { Tell("reflection of " + s.name); s.probe.RequestRenderNextUpdate(); } } }
         bool near = d < lit + (first ? 0 : 4); if (first || s.near != near) { s.near = near; Tell((near ? "lights of " : "no lights of ") + s.name); foreach (var l in s.lights) if (l && (l.gameObject.activeSelf != near || !first)) Later(l, near ? 1 : 0, first); }
         if (near && s.stock && s.stock.Complete != s.drawn) { s.drawn = s.stock.Complete; foreach (var l in s.lights) if (l) Later(l, 2, first); } // once more with the goods
     }
