@@ -128,7 +128,7 @@ if len(ix) < 4000:
 shops = os.path.join(HOME, 'Models', 'Shops')
 if os.path.exists(os.path.join(HOME, 'Textures', 'T_ShopFresh_BC.jpg')):
     f = os.path.join(HOME, 'Layouts~', 'materials.json'); m = json.load(open(f)); m['materials'] = [x for x in m['materials'] if not x['slot'].startswith('Shop_Fresh_')]
-    for slot, pic, rough, sheet in (('Onigiri', 'T_ShopFresh_BC', .24, (0, 0, .25, .1875, 4, 12)), ('Sand', 'T_ShopFresh_BC', .3, (0, .5625, .25, .15625, 4, 8)), ('Bento', 'T_ShopFresh_BC', .4, (0, .875, .125, .0625, 8, 16)), ('Poster', 'T_ShopPoster_BC', .42, (0, 0, 1 / 3, .5, 3, 6))):
+    for slot, pic, rough, sheet in (('Onigiri', 'T_ShopFresh_BC', .24, (0, 0, .25, .1875, 4, 12)), ('Sand', 'T_ShopFresh_BC', .3, (0, .5625, .25, .15625, 4, 8)), ('Bento', 'T_ShopFresh_BC', .4, (0, .875, .125, .0625, 8, 16)), ('Poster', 'T_ShopPoster_BC', .42, (0, 0, 1 / 3, .5, 3, 6)), ('Header', 'T_ShopHeader_BC', .38, (0, 0, 1, .125, 1, 8))):
         m['materials'].append(dict(slot='Shop_Fresh_' + slot, master='Variant', bc=pic, normal='', orm='', tint=[1., 1., 1.], opacity=1, rough=[rough, 0.], bump=1, dye=0, sheet=list(sheet), glow=0, glowKind=''))
     json.dump(m, open(f, 'w'), separators=(',', ':'), ensure_ascii=False)
     class Piece:
@@ -146,21 +146,23 @@ if os.path.exists(os.path.join(HOME, 'Textures', 'T_ShopFresh_BC.jpg')):
     # a sandwich: the cut side with its layers to the front, behind it the slope of the bread
     def wedge(x, y0, grow):
         a, e, h, r = -.0215 - grow, .0215 + grow, .0735 + grow, .0045 + grow; b = Piece(); L = [(a, y0), (a + .011, h), (a + .015, h + .001), (e, y0)]
-        for i, (n, uv) in enumerate((((0, .15, -1), (0, 1, 0, 1)), ((0, 1, -.2), (.1, .02, .9, .05)), ((0, .45, 1), (.05, .02, .95, .10)))): (za, ya), (zb, yb) = L[i], L[i + 1]; b.add([(-x, ya, za), (x, ya, za), (x, yb, zb), (-x, yb, zb)], n, [0, 1, 2, 0, 2, 3], [(uv[0], uv[3]), (uv[2], uv[3]), (uv[2], uv[1]), (uv[0], uv[1])] if i == 0 else [(uv[0], uv[1]), (uv[2], uv[1]), (uv[2], uv[3]), (uv[0], uv[3])])
+        for i, (n, uv) in enumerate((((0, .15, -1), (0, 0, 1, 1)), ((0, 1, -.2), (.1, .02, .9, .05)), ((0, .45, 1), (.05, .02, .95, .10)))): (za, ya), (zb, yb) = L[i], L[i + 1]; b.add([(-x, ya, za), (x, ya, za), (x, yb, zb), (-x, yb, zb)], n, [0, 1, 2, 0, 2, 3], [(uv[0], uv[3]), (uv[2], uv[3]), (uv[2], uv[1]), (uv[0], uv[1])] if i == 0 else [(uv[0], uv[1]), (uv[2], uv[1]), (uv[2], uv[3]), (uv[0], uv[3])])
         for s in (-1, 1): b.add([(s * x, y, z) for z, y in L], [s, 0, 0], [0, 1, 2, 0, 2, 3], [(.1, .10), (.13, .02), (.16, .02), (.3, .10)])
         return b.done()
     v, ix = wedge(.054, 0, 0); save(os.path.join(shops, 'SM_item_sand.smesh'), v, ix, [('Shop_Fresh_Sand', 0, len(ix))]); v, ix = wedge(.0565, -.0005, .0012); v['uv'] = 0; save(os.path.join(shops, 'SM_item_sand__glass.smesh'), v, ix, [('Shop_Glass_103', 0, len(ix))])
     f = os.path.join(shops, 'SM_item_bento.smesh'); v, ix, parts = load(f)
     if parts[1][0] == 'Shop_Label_105': u = np.unique(ix[parts[1][1]:parts[1][1] + parts[1][2]]); v['uv'][u, 0] /= .62; parts[1] = ('Shop_Fresh_Bento', *parts[1][1:]); save(f, v, ix, parts)
-    f = os.path.join(shops, 'SM_item_gondola.smesh'); v, ix, parts = load(f)
-    if len(parts) == 2: b = Piece(); b.add([(.43, .16, .4185), (-.43, .16, .4185), (-.43, 1.44, .4185), (.43, 1.44, .4185)], [0, 0, 1], [0, 1, 2, 0, 2, 3], [(0, 1), (1, 1), (1, 0), (0, 0)]); w, i = b.done(); save(f, np.concatenate([v, w]), np.r_[ix, i + len(v)], parts + [('Shop_Fresh_Poster', len(ix), len(i))])
+    f = os.path.join(shops, 'SM_item_gondola.smesh'); v, ix, parts = load(f); n0, n1 = 288, sum(n for s, a, n in parts if not s.startswith('Shop_Fresh_')); v, ix, parts = v[:n0], ix[:n1], [x for x in parts if not x[0].startswith('Shop_Fresh_')]
+    for slot, x, y0, y1, z in (('Shop_Fresh_Poster', -.43, .16, 1.44, .4185), ('Shop_Fresh_Header', .43, 1.328, 1.436, .3975)): # a poster behind, a sign above the top shelf in front
+        b = Piece(); b.add([(-x, y0, z), (x, y0, z), (x, y1, z), (-x, y1, z)], [0, 0, 1 if x < 0 else -1], [0, 1, 2, 0, 2, 3], [(0, 1), (1, 1), (1, 0), (0, 0)]); w, i = b.done(); parts.append((slot, len(ix), len(i))); v, ix = np.concatenate([v, w]), np.r_[ix, i + len(v)]
+    save(f, v, ix, parts)
     for name in ('center', 'all'): # every free shelf shows another poster
         f = os.path.join(HOME, 'Layouts~', name + '.json')
         if not os.path.exists(f): continue
         m = json.load(open(f))
         for s in m['shops']:
             for g in s['goods']:
-                if g['mesh'] == 'SM_item_gondola': g['article'] = [(s['index'] * 5 + i) % 6 for i in range(g['count'])]
+                if g['mesh'] == 'SM_item_gondola': g['article'] = [(s['index'] * 5 + i * 7) % 24 for i in range(g['count'])]
         json.dump(m, open(f, 'w'), separators=(',', ':'))
     print('food: rice balls, sandwiches and lunch boxes with their own pictures')
 

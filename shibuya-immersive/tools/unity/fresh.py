@@ -1,5 +1,5 @@
 """Pictures for food in the convenience stores and for the backs of shelves: python fresh.py <folder with fonts> <output folder>
-T_ShopFresh_BC.jpg: 12 rice balls (4 x 3 of 512 x 384), 8 sandwiches (4 x 2 of 512 x 320), 16 labels of lunch boxes (8 x 2 of 256 x 128). T_ShopPoster_BC.jpg: 6 posters (3 x 2).
+T_ShopFresh_BC.jpg: 12 rice balls (4 x 3 of 512 x 384), 8 sandwiches (4 x 2 of 512 x 320), 16 labels of lunch boxes (8 x 2 of 256 x 128). T_ShopPoster_BC.jpg: 6 posters (3 x 2). T_ShopHeader_BC.jpg: 8 signs for the tops of shelves (1024 x 128 each).
 Everything is drawn here, names and prices are invented. Fonts: Google Fonts (OFL)."""
 import os, sys
 import numpy as np
@@ -129,10 +129,17 @@ def poster(k):
         for i, (a, b) in enumerate((('レジ袋は有料です', '1枚 3円（税込）'), ('店内は禁煙です', 'ご協力ください'), ('24時間営業中', '深夜もお気軽にどうぞ'), ('防犯カメラ作動中', '安全のため録画しています'))): e = 290 + i * 190; d.ellipse([v * Z for v in (48, e - 50, 148, e + 50)], fill=((24, 60, 130), (206, 30, 40), (240, 150, 20), (40, 130, 80))[i]); text(d, (98, e), str(i + 1), DELA, 58, (255, 255, 255)); text(d, (180, e - 22), a, ROUND, 52, (30, 34, 44), 'lm', 470); text(d, (180, e + 36), b, ROUND, 32, (100, 104, 116), 'lm', 470); d.line([v * Z for v in (40, e + 95, 640, e + 95)], fill=(210, 212, 216), width=2 * Z)
     return np.asarray(im, 'f8')
 
-def sheet(cells, name):
-    a = np.zeros((2048, 2048, 3), 'u1')
+SIGNS = [('お買い得コーナー', (214, 24, 34), (255, 232, 60)), ('新商品', (24, 96, 190), (255, 255, 255)), ('人気ランキング', (245, 186, 20), (70, 30, 10)), ('季節のおすすめ', (40, 140, 80), (255, 255, 255)), ('まとめ買いでお得', (228, 96, 30), (255, 255, 255)), ('店長のイチオシ', (150, 30, 90), (255, 236, 180)), ('毎日の必需品', (30, 130, 150), (255, 255, 255)), ('数量限定', (30, 30, 34), (255, 206, 60))]
+def header(k):
+    s, tone, ink = SIGNS[k]; w, h = 1024 * Z, 128 * Z; im = Image.new('RGB', (w, h), tone); d = ImageDraw.Draw(im); light = tuple(min(255, int(v * .8 + 60)) for v in tone)
+    for x in range(-2, 30): d.polygon([v * Z for v in (x * 40, 128, x * 40 + 14, 128, x * 40 + 60, 0, x * 40 + 46, 0)], fill=tuple(int(v * .93) for v in tone))
+    d.rectangle([v * Z for v in (0, 0, 1024, 7)], fill=light); d.rectangle([v * Z for v in (0, 121, 1024, 128)], fill=light); text(d, (512, 63), s, DELA, 82, ink, fit=760); n = d.textlength(s, font=F(DELA, 82)) / Z / 2
+    for e in (-1, 1): x = 512 + e * (min(n, 380) + 62); d.polygon([(x * Z + np.cos(t) * r * Z, 63 * Z + np.sin(t) * r * Z) for i, t in enumerate(np.linspace(-np.pi / 2, 1.5 * np.pi, 10, endpoint=False)) for r in [34 if i % 2 == 0 else 14]], fill=ink)
+    return np.asarray(im, 'f8')
+def sheet(cells, name, size=2048):
+    a = np.zeros((size, size, 3), 'u1')
     for x, y, w, h, p in cells: a[y:y + h, x:x + w] = np.asarray(img(p).resize((w, h), Image.LANCZOS))
     Image.fromarray(a).save(os.path.join(OUT, name + '.jpg'), quality=92, subsampling=0); print(name)
 if __name__ == '__main__':
     sheet([(k % 4 * 512, k // 4 * 384, 512, 384, rice(k)) for k in range(12)] + [(k % 4 * 512, 1152 + k // 4 * 320, 512, 320, sandwich(k)) for k in range(8)] + [(k % 8 * 256, 1792 + k // 8 * 128, 256, 128, lunch(k)) for k in range(16)], 'T_ShopFresh_BC')
-    e = [0, 683, 1365, 2048]; sheet([(e[k % 3], k // 3 * 1024, e[k % 3 + 1] - e[k % 3], 1024, poster(k)) for k in range(6)], 'T_ShopPoster_BC')
+    e = [0, 683, 1365, 2048]; sheet([(e[k % 3], k // 3 * 1024, e[k % 3 + 1] - e[k % 3], 1024, poster(k)) for k in range(6)], 'T_ShopPoster_BC'); sheet([(0, k * 128, 1024, 128, header(k)) for k in range(8)], 'T_ShopHeader_BC', 1024)
