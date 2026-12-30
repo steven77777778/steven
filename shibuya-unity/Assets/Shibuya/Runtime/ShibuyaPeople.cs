@@ -101,6 +101,11 @@ public partial class ShibuyaPeople : MonoBehaviour
         float d = b.near = Vector3.Distance(at + Vector3.up, eye), slack = b.level < 0 ? 0 : .06f; int want = d < 5.5f ? 0 : d < 15 ? 1 : d < 34 ? 2 : d < 70 ? 3 : 4; if (want > b.level && b.level >= 0 && d < new[] { 5.5f, 15, 34, 70 }[b.level] * (1 + slack)) want = b.level;
         if (want == b.level) return; b.level = want; var mesh = cast.faces[b.face].levels[want]; b.skin.sharedMesh = mesh; b.skin.sharedMaterials = mesh.subMeshCount > 2 ? b.paint : new[] { b.paint[0], b.paint[1] }; b.skin.shadowCastingMode = d < 45 ? ShadowCastingMode.On : ShadowCastingMode.Off;
     }
+    /// <summary>bodies whose fingers are not at their hands, for finding faults</summary>
+    public string Loose()
+    {
+        var text = ""; foreach (var b in bodies) if (b.used) foreach (int h in new[] { LeftHand, RightHand }) { Vector3 J(int k) => cast.joints[(b.female ? 0 : Bones) + k]; Vector3 At(int k) => b.bones[k].localRotation * J(k) + b.bones[k].localPosition; float worst = 0; for (int k = h + 1; k < h + 16; k++) worst = Mathf.Max(worst, Vector3.Distance(At(k), At(h)) / Vector3.Distance(J(k), J(h))); if (worst > 1.3f) text += $"{b.slot} {cast.faces[b.face].id} {worst:0.0}, "; } return text;
+    }
     /// <summary>blends and applies all poses</summary>
     public void Flush()
     {
