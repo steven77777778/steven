@@ -14,7 +14,7 @@ Everything runs on that computer. Built: the heart of the city (`build heart`: 3
 | day, rain | 82 / 75 | 67 % |
 | night, rain | 70 / 61 | 66 % |
 
-Measured with nothing else open. With a video playing in Chrome and the moving wallpaper: 69 / 62, 70 / 58, 70 / 62, 67 / 59; the game before the last additions (passengers, ten more cars, food) reached the same 69 under these conditions. Look at `nvidia-smi pmon -c 1 -s u` before comparing two measurements.
+Measured with nothing else open. With a video playing in Chrome and the moving wallpaper: 66 to 70 by day and by night, 64 to 67 at night in the rain, slowest 1 % from 51 to 63; the game before the last additions (passengers, ten more cars, food) reached the same 69 under these conditions. Look at `nvidia-smi pmon -c 1 -s u` before comparing two measurements.
 
 Never tell a frame rate that `-bench` did not measure.
 
@@ -67,6 +67,7 @@ Files from the public repository: `bash get.sh <commit> <file> ...`, `bash peopl
 - Rough surfaces mirror less than HDRP assumes (`specularOcclusion` in `ShibuyaData.hlsl` and `ShibuyaPeople.hlsl`). `MicroShadowing` reads the same value and must stay off, or the sun disappears.
 - Samplers: the surface shader has its own (`sampler_trilinear_repeat_aniso8`). Borrowing the one of the colour map fails in the passes for depth and motion, which have no colour.
 - A shader error during `player` is remembered in `Library`: `materials` fails until the shader changes.
+- The first night picture after Unity has opened is far too bright (brightness about 144 instead of 70): it still has the light of the day. Take it again; the game is not affected.
 - Unity compiles C# 9: no `ref` locals inside step functions with `yield`.
 - The lamps of a shop draw their shadows once, when the goods are complete.
 
