@@ -175,6 +175,7 @@ void GetSurfaceAndBuiltinData(FragInputs input, float3 V, inout PositionInputs p
     ApplyDebugToSurfaceData(input.tangentToWorld, surfaceData);
 #endif
     surfaceData.specularOcclusion = GetSpecularOcclusionFromAmbientOcclusion(ClampNdotV(dot(surfaceData.normalWS, V)), surfaceData.ambientOcclusion, PerceptualSmoothnessToRoughness(surfaceData.perceptualSmoothness));
+    surfaceData.specularOcclusion *= lerp(lerp(0.3, 1.0, saturate(surfaceData.perceptualSmoothness * 2.0 - 0.5)), 1.0, surfaceData.metallic); // carpet, brick and plaster are full of small holes that swallow reflections; without this a white haze lies on dark colours
     surfaceData.tangentWS = Orthonormalize(surfaceData.tangentWS, surfaceData.normalWS);
 #if !defined(SHADER_STAGE_RAY_TRACING)
     surfaceData.perceptualSmoothness = GeometricNormalFiltering(surfaceData.perceptualSmoothness, input.tangentToWorld[2], 0.1, 0.2); // no glitter on small bumps
