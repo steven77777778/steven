@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.Rendering.HighDefinition;
@@ -25,6 +26,7 @@ public class ShibuyaCity : MonoBehaviour
         foreach (var l in lamps) if (l && l.gameObject.activeSelf != night) l.gameObject.SetActive(night); // drawn once when it is switched on
         Bounce(); foreach (var s in shops) { s.seen = false; if (s.probe) Stored(s.probe, s.byDay, s.byNight); }
         waiting = 0; bool grey = rain && wet && !night && byRain.Length == probes.Length && probes.Length > 0 && byRain[0]; float dim = rain && wet && !night && !grey ? .4f : 1; foreach (var p in probes) if (p && p.settingsRaw.lighting.multiplier != dim) p.settingsRaw.lighting.multiplier = dim; for (int i = 0; i < probes.Length; i++) if (probes[i] && !Stored(probes[i], grey ? byRain[i] : i < byDay.Length ? byDay[i] : null, i < byNight.Length ? byNight[i] : null)) waiting = probes.Length;
+        if (Application.isPlaying) { var eye = Camera.main ? Camera.main.transform.position : Vector3.zero; ShibuyaStored.Prepare(probes.Concat(shops.Select(s => s.probe)).Where(p => p).OrderBy(p => (p.transform.position - eye).sqrMagnitude)); }
     }
     /// <summary>surroundings that were drawn beforehand, see "reflections" in the editor; otherwise they are drawn while walking</summary>
     bool Stored(HDAdditionalReflectionData p, Cubemap d, Cubemap n)

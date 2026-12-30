@@ -45,29 +45,38 @@ float2 WindowRoom(float2 uv, float3 view, out float blind, out float lit)
     float3 h = frac(sin(float3(dot(id, float2(12.9898, 78.233)), dot(id, float2(39.346, 11.135)), dot(id, float2(73.156, 52.235)))) * 43758.5453);
     float3 d = float3(-view.xy, max(view.z, 0.03)); float2 p = f * size, wall = lerp(p, size - p, step(0.0, d.xy)) / (abs(d.xy) + 0.0001);
     float t = min(depth / d.z, min(wall.x, wall.y)), z = clamp(d.z * t, 0.0, depth), focal = depth * 0.82; float2 q = (p + d.xy * t) / size, c = float2(0.5, 0.46);
-    q = clamp(c + (q - c) * focal / (focal + z), 0.006, 0.994); float room = floor(h.x * 15.99);
+    q = clamp(c + (q - c) * focal / (focal + z), 0.006, 0.994); float room = floor(h.x * 15.99); if (abs(room - floor(Hash(id - float2(1, 0)) * 15.99)) < 0.5 || abs(room - floor(Hash(id - float2(0, 1)) * 15.99)) < 0.5) room = fmod(room + 5.0, 16.0); if (h.y < 0.5) q.x = 1.0 - q.x; // no two alike side by side
     blind = h.y > 0.55 && f.y < (h.y - 0.55) * 1.6 ? lerp(1.0, 0.72, step(0.5, frac(f.y * 46.0))) : 0.0; lit = h.z > 0.45 ? 0.3 + 1.2 * frac(h.z * 11.0) : 0.05; // some offices are empty, and no two are equally bright
     return (float2(fmod(room, 4.0), floor(room / 4.0)) + q) / 4.0;
 }
 
-// what years of traffic do to a road, in metres of the city: repaired rectangles with sealed edges, sealed cracks, oil, grit; white lines wear off
+// noise with its slope, so that a line on it can be measured in metres
+float3 NoiseSlope(float2 p)
+{
+    float2 i = floor(p), f = frac(p), u = f * f * (3.0 - 2.0 * f); float a = Hash(i), b = Hash(i + float2(1, 0)), c = Hash(i + float2(0, 1)), k = a - b - c + Hash(i + 1.0);
+    return float3(a + (b - a) * u.x + (c - a) * u.y + k * u.x * u.y, 6.0 * f * (1.0 - f) * float2(b - a + k * u.y, c - a + k * u.x));
+}
+// how much of a point px wide is covered by a crack of this half width
+float Crack(float2 p, float often, float wide, float px) { float3 n = NoiseSlope(p * often); float s = length(n.yz); return saturate((wide - abs(n.x - 0.5) / max(s, 0.3) / often) / max(px, 0.0015) + 0.5) * min(1.0, 2.0 * wide / px) * smoothstep(0.2, 0.5, s); }
+// what years of traffic do to a road, in metres of the city: repaired rectangles, sealed and fine cracks, oil, grit; white lines wear off in flakes
 void Street(float2 p, float kind, inout float3 color, inout float rough)
 {
 #ifdef SHADER_STAGE_RAY_TRACING
     float px = 0.02;
 #else
-    float px = max(length(ddx(p)), length(ddy(p)));
+    float px = max(max(length(ddx(p)), length(ddy(p))), 0.0004);
 #endif
-    float warp = Noise(p * 2.7) - 0.5, line0 = abs(Noise(p * 0.31 + warp * 0.16) - 0.5), line1 = abs(Noise(p * 0.53 + 17.0 - warp * 0.14) - 0.5), where = smoothstep(0.5, 0.62, Noise(p * 0.11 + 5.0)); float wide = 0.006 + px * 0.25;
-    float crack = max(1.0 - smoothstep(wide * 0.5, wide, line0 * 0.8), (1.0 - smoothstep(wide * 0.4, wide * 0.8, line1 * 0.8)) * where) * where * saturate(1.3 - px * 9.0);
     if (kind > 1.5) // paint
     {
-        float w = Noise(p * 2.1) * 0.34 + Noise(p * 8.7) * 0.3 + Noise(p * 37.0) * 0.36 * saturate(1.4 - px * 30.0) + 0.18 * saturate(px * 30.0 - 0.4), gone = smoothstep(0.6, 0.72, w) * 0.8; color = lerp(color * lerp(0.92, 1.0, Noise(p * 0.9)), 0.075, max(gone, crack * 0.75)); rough = lerp(rough, 0.85, gone); return;
+        float w = Noise(p * 2.1) * 0.24 + Noise(p * 8.7) * 0.2 + Noise(p * 37.0) * 0.26 * saturate(1.4 - px * 30.0) + Noise(p * 113.0) * 0.3 * saturate(1.4 - px * 90.0) + 0.13 * saturate(px * 30.0 - 0.4) + 0.15 * saturate(px * 90.0 - 0.4), gone = smoothstep(0.58, 0.66, w) * 0.85; color = lerp(color * lerp(0.88, 1.0, Noise(p * 0.9)), 0.075, gone); rough = lerp(rough, 0.85, gone); return;
     }
+    float2 q = p + (float2(Noise(p * 1.3), Noise(p * 1.3 + float2(9.1, 0.0))) - 0.5) * 0.5; if (px < 0.03) q += (float2(Noise(p * 9.0 + float2(3.1, 0.0)), Noise(p * 9.0 + float2(0.0, 4.7))) - 0.5) * 0.07; if (px < 0.006) q += (float2(Noise(p * 41.0), Noise(p * 41.0 + float2(7.0, 0.0))) - 0.5) * 0.014;
+    float where = Noise(p * 0.21 + float2(3.0, 0.0)), seal = Crack(q, 0.17, 0.009 + 0.012 * Noise(p * 2.3), px) * smoothstep(0.46, 0.56, Noise(p * 0.09 + float2(5.0, 0.0))), hair = px > 0.02 || where < 0.56 ? 0.0 : max(Crack(q + float2(3.0, 8.0), 0.9, 0.0016 + 0.002 * Noise(p * 5.0), px) * smoothstep(0.56, 0.7, where), Crack(q + float2(40.0, 0.0), 2.1, 0.0014, px) * smoothstep(0.68, 0.8, where));
     const float2 cell = float2(7.4, 4.6); float2 g = float2(p.x * 0.94 + p.y * 0.342, p.y * 0.94 - p.x * 0.342) / cell, id = floor(g), f = frac(g); float h = Hash(id), k = Hash(id + 7.31);
-    float2 lo = 0.06 + 0.3 * float2(k, frac(h * 17.0)), hi = lo + 0.26 + 0.34 * float2(frac(h * 31.0), frac(k * 23.0)), e = min(f - lo, hi - f) * cell; float inside = min(e.x, e.y);
-    if (h > 0.74) { float soft = 0.012 + px; color *= lerp(1.0, 0.62 + 0.24 * k, smoothstep(-soft, soft, inside)); rough = lerp(rough, 0.8, 0.5 * step(0.0, inside)); color = lerp(color, 0.016, (1.0 - smoothstep(0.018, 0.03 + px, abs(inside))) * 0.7 * saturate(1.5 - px * 12.0)); }
-    color = lerp(color, 0.018, crack * 0.75); rough = lerp(rough, 0.62, crack); color *= 1.0 - 0.4 * smoothstep(0.72, 0.9, Noise(p * 1.7 + 31.0)); // sealed cracks, oil
+    float2 lo = 0.06 + 0.3 * float2(k, frac(h * 17.0)), hi = lo + 0.26 + 0.34 * float2(frac(h * 31.0), frac(k * 23.0)), e = min(f - lo, hi - f) * cell; float inside = min(e.x, e.y) + (Noise(p * 23.0) - 0.5) * 0.02;
+    if (h > 0.74) { float soft = 0.008 + px; color *= lerp(1.0, 0.68 + 0.24 * k, smoothstep(-soft, soft, inside)); rough = lerp(rough, 0.8, 0.5 * step(0.0, inside)); color = lerp(color, 0.02, (1.0 - smoothstep(0.007, 0.014 + px, abs(inside))) * 0.65 * min(1.0, 0.03 / px)); }
+    float2 o = float2(q.x * 0.8 - q.y * 0.6, q.x * 0.6 + q.y * 0.8); float oil = Noise(o * 0.8 + 31.0) * 0.5 + Noise(o * 2.1 + float2(5.0, 0.0)) * 0.3 + Noise(o * 6.3 + float2(0.0, 9.0)) * 0.2;
+    color = lerp(lerp(color, 0.02, seal * 0.85), 0.018, hair * 0.8); rough = lerp(rough, 0.62, seal); color *= 1.0 - 0.3 * smoothstep(0.6, 0.8, oil);
     float grit = saturate(1.5 - px * 160.0); if (grit > 0.0) { float s = Noise(p * 190.0); color *= 1.0 + (s - 0.5) * 0.9 * grit; rough = saturate(rough + (s - 0.5) * 0.2 * grit); }
 }
 
